@@ -86,17 +86,32 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test -c /dev/kvm
-          # Runner-only device permission; never applied on the owner's laptop.
-          sudo chmod a+rw /dev/kvm
-          test -r /dev/kvm && test -w /dev/kvm
-          awk '/^MemAvailable:/ {exit !($2 >= 3145728)}' /proc/meminfo
-          test -x "${JAVA_HOME_17_X64:?Java 17 is required}/bin/java"
+          # GitHub's documented KVM setup, applied only to the disposable runner.
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          sudo udevadm settle --timeout=10
+          ls -l /dev/kvm || true
+          if [[ ! -c /dev/kvm || ! -r /dev/kvm || ! -w /dev/kvm ]]; then
+            echo '::error::KVM device missing or inaccessible on the hosted runner.'
+            exit 1
+          fi
+          echo 'KVM device permissions passed.'
+          grep '^MemAvailable:' /proc/meminfo
+          if ! awk '/^MemAvailable:/ {exit !($2 >= 3145728)}' /proc/meminfo; then
+            echo '::error::Less than 3 GiB host memory available.'
+            exit 1
+          fi
+          test -x "${JAVA_HOME_17_X64:?Java 17 is required}/bin/java" || { echo '::error::Java 17 executable unavailable.'; exit 1; }
+          "$JAVA_HOME_17_X64/bin/java" -version
           printf 'JAVA_HOME=%s\n' "$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
           printf '%s/bin\n' "$JAVA_HOME_17_X64" >> "$GITHUB_PATH"
-          command -v ffmpeg >/dev/null
-          command -v ffprobe >/dev/null
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
           ffmpeg -version
+          ffprobe -version
 
       - name: Provision Google TV emulator and exact TV image
         shell: bash
