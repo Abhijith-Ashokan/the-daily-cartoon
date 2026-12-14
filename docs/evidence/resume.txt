@@ -1,0 +1,130 @@
+$ git --git-dir=.local/git log -2 --oneline
+6c01d72 Verify TV source pins and clean QA install, guard emulator launch and record native blockers
+10d9baf Initialize v0.0.1 shared TV feasibility probe, synthetic fixtures and project documentation
+exit=0
+
+$ git --git-dir=.local/git fsck --full
+exit=0
+
+$ git --git-dir=.local/git remote
+exit=0
+
+$ git status --short --branch
+fatal: not a git repository (or any of the parent directories): .git
+exit=128
+
+$ findmnt -T .git -o TARGET,FSTYPE,VFS-OPTIONS
+TARGET                                     FSTYPE VFS-OPTIONS
+/home/abhi/Projects/the-daily-cartoon/.git tmpfs  ro,nosuid,nodev,relatime
+exit=0
+
+$ findmnt -T . -o TARGET,FSTYPE,VFS-OPTIONS
+TARGET                                FSTYPE VFS-OPTIONS
+/home/abhi/Projects/the-daily-cartoon ext4   rw,nosuid,nodev,relatime
+exit=0
+
+$ python3 -c import socket
+for family in (socket.AF_INET,socket.AF_INET6):
+ try:
+  with socket.socket(family): print(family.name, "allowed")
+ except OSError as e: print(family.name, e)
+AF_INET [Errno 1] Operation not permitted
+AF_INET6 [Errno 1] Operation not permitted
+exit=0
+
+$ curl -sSI --connect-timeout 5 --max-time 10 https://registry.npmjs.org/expo/58.0.17
+curl: (6) Could not resolve host: registry.npmjs.org
+exit=6
+
+$ curl -sSI --connect-timeout 5 --max-time 10 https://dl.google.com/android/repository/repository2-3.xml
+curl: (6) Could not resolve host: dl.google.com
+exit=6
+
+$ curl -sSI --connect-timeout 5 --max-time 10 https://api.adoptium.net/v3/info/available_releases
+curl: (6) Could not resolve host: api.adoptium.net
+exit=6
+
+$ ls -l /dev/kvm
+ls: cannot access '/dev/kvm': No such file or directory
+exit=2
+
+$ free -h
+               total        used        free      shared  buff/cache   available
+Mem:           7.1Gi       4.7Gi       727Mi       726Mi       2.7Gi       2.4Gi
+Swap:          4.0Gi       3.2Gi       834Mi
+exit=0
+
+$ ./scripts/android-tv.sh --check
+KVM device unavailable or inaccessible to this user.
+Android emulator executable missing.
+Host memory available: 2486 MiB
+Low headroom. Close heavy apps or use a physical TV.
+exit=1
+
+$ ./scripts/check-app.sh
+v24.24.0
+11.25.0
+PASS source config only: Android + iOS pipelines, TV plugin, video, SDK 58 pins
+[WARN] GET https://registry.npmjs.org/@react-native-tvos%2Fconfig-tv error (ENOTFOUND). Will retry in 10 seconds. 2 retries left.
+[WARN] GET https://registry.npmjs.org/@types%2Freact error (ENOTFOUND). Will retry in 10 seconds. 2 retries left.
+[WARN] GET https://registry.npmjs.org/typescript error (ENOTFOUND). Will retry in 10 seconds. 2 retries left.
+[WARN] GET https://registry.npmjs.org/expo-video error (ENOTFOUND). Will retry in 10 seconds. 2 retries left.
+[WARN] GET https://registry.npmjs.org/expo error (ENOTFOUND). Will retry in 10 seconds. 2 retries left.
+[WARN] GET https://registry.npmjs.org/react-native-tvos error (ENOTFOUND). Will retry in 10 seconds. 2 retries left.
+[WARN] GET https://registry.npmjs.org/react error (ENOTFOUND). Will retry in 10 seconds. 2 retries left.
+[WARN] GET https://registry.npmjs.org/@react-native-tvos%2Fconfig-tv error (ENOTFOUND). Will retry in 1 minute. 1 retries left.
+[WARN] GET https://registry.npmjs.org/@types%2Freact error (ENOTFOUND). Will retry in 1 minute. 1 retries left.
+[WARN] GET https://registry.npmjs.org/typescript error (ENOTFOUND). Will retry in 1 minute. 1 retries left.
+[WARN] GET https://registry.npmjs.org/expo-video error (ENOTFOUND). Will retry in 1 minute. 1 retries left.
+[WARN] GET https://registry.npmjs.org/expo error (ENOTFOUND). Will retry in 1 minute. 1 retries left.
+[WARN] GET https://registry.npmjs.org/react-native-tvos error (ENOTFOUND). Will retry in 1 minute. 1 retries left.
+[WARN] GET https://registry.npmjs.org/react error (ENOTFOUND). Will retry in 1 minute. 1 retries left.
+[ERR_PNPM_META_FETCH_FAIL] GET https://registry.npmjs.org/@react-native-tvos%2Fconfig-tv: fetch failed
+
+This error happened while installing a direct dependency of /home/abhi/Projects/the-daily-cartoon/tv-app
+exit=1
+
+$ python3 scripts/verify_tv.py --installed
+PASS source config only: Android + iOS pipelines, TV plugin, video, SDK 58 pins
+TV verification incomplete: Missing tv-app/pnpm-lock.yaml
+exit=1
+Full project compiler diagnostics below are filtered to show missing dependencies.
+$ scripts/qa/node_modules/.bin/tsc -p tv-app --noEmit --pretty false
+tv-app/index.ts(1,39): error TS2307: Cannot find module 'expo' or its corresponding type declarations.
+tv-app/src/App.tsx(1,26): error TS2307: Cannot find module 'react' or its corresponding type declarations.
+tv-app/src/App.tsx(2,66): error TS2307: Cannot find module 'react-native' or its corresponding type declarations.
+tv-app/src/FocusButton.tsx(1,42): error TS2307: Cannot find module 'react' or its corresponding type declarations.
+tv-app/src/FocusButton.tsx(2,33): error TS2307: Cannot find module 'react-native' or its corresponding type declarations.
+tv-app/src/Player.tsx(1,58): error TS2307: Cannot find module 'react' or its corresponding type declarations.
+tv-app/src/Player.tsx(2,60): error TS2307: Cannot find module 'react-native' or its corresponding type declarations.
+tv-app/src/Player.tsx(3,44): error TS2307: Cannot find module 'expo' or its corresponding type declarations.
+tv-app/src/Player.tsx(4,43): error TS2307: Cannot find module 'expo-video' or its corresponding type declarations.
+tv-app/tsconfig.json(2,14): error TS6053: File 'expo/tsconfig.base' not found.
+exit=2
+
+$ ./scripts/check.sh
+PASS source config only: Android + iOS pipelines, TV plugin, video, SDK 58 pins
+bay.mp4: H.264 960x540 yuv420p + AAC 48 kHz, 18s, full decode OK
+night.mp4: H.264 960x540 yuv420p + AAC 48 kHz, 18s, full decode OK
+✔ mock home, focus styling, select, media key, seek, Back and separate resume points (223.974655ms)
+✔ mock end event allows immediate replay and restart (55.671725ms)
+✔ mock playback error is distinct from empty and permits exit (43.301449ms)
+✔ empty configuration renders no programmes or controls (31.133ms)
+✔ mock readiness starts once, buffering never restarts a paused video (45.00078ms)
+✔ invalid, ended and out-of-range resume positions restart at zero (0.206669ms)
+✔ start, pause and continue preserve the playhead (0.170972ms)
+✔ seeking while paused clamps both ends without starting playback (0.120758ms)
+✔ unknown duration and invalid deltas do not corrupt position (0.109255ms)
+✔ Back pauses and a new player can resume, including after seek (0.155327ms)
+✔ Back during loading preserves an earlier resume point (0.072754ms)
+✔ end permits unlimited replays and leaves no stale resume mark (0.100406ms)
+ℹ tests 12
+ℹ suites 0
+ℹ pass 12
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1158.101303
+Media, tests, lint and isolated playback type check passed. Native checks are separate.
+exit=0

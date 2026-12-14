@@ -2,6 +2,18 @@
 
 **Not accepted.** Continue remediation in a session with the required host access. No v0.0.2 work, tag, remote, push, external account, paid build or system installation.
 
+## Latest retry · 14 December, 13:42 CET
+
+Resumed from `6c01d72` on main with a clean working tree and preserved `10d9baf`. Git integrity passed, no remote was configured and the same .git read-only mount remained visible. See the [new command log](evidence/resume.txt) for the actual environment.
+
+- This Codex shell denied IPv4 and IPv6 socket creation. Automatic approval review rejected the npm connectivity probe because the session cannot escalate. The normal install returned ERR_PNPM_META_FETCH_FAIL. The existing pnpm store contained the pinned TypeScript and React types, but lacked Expo, Expo Video, React 19.3.0, RN TV and config-tv at the requested versions.
+- Added [check-app.sh](../scripts/check-app.sh) to run the real app installation, direct dependency checks, full TypeScript check, Expo checks and clean frozen install as a single command. It stops on the first failure. No lockfile was produced during the retry. The full project compiler was also run directly and exited 2 with missing dependencies.
+- SDK, emulator and /dev/kvm remained unavailable. Preflight found 2,486 MiB available RAM, below the local 3 GiB launch margin. No APK, device run, playback log or screenshot was produced.
+
+Resume within this milestone with `./scripts/check-app.sh` from the repository root in an environment with npm access. It can run before KVM access is resolved. Then follow the Android [build and device steps](ENVIRONMENT.md#android-cli-setup-and-build). Do not use the QA lock as the application lock.
+
+The offline rerun passed all 12 tests, ESLint, isolated playback typing, source configuration and full FFmpeg decoding for both clips. This does not validate the native player.
+
 ## What changed
 
 - Initial commit `10d9bafa977ffd11059f7ec78fd9900724a1188d` preserves the 33 foundation files on main, including the original handoff and independent QA lockfile. The owner-supplied GitHub noreply identity was set with repository-local user.name and user.email only. Git integrity and root path verified.

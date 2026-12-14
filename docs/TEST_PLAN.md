@@ -43,7 +43,7 @@ Use an injectable clock, isolated temporary databases and seeded selection. Do n
 
 ## Remediation checks and evidence
 
-Run `python3 scripts/verify_tv.py` to validate declared dependencies, TV plugin settings, native pipeline names and landscape orientation. Flags `--installed`, `--android` and `--tvos` separately require real packages and generated target files. These checks do not compile a native project. Use the clean app install procedure in [environment](ENVIRONMENT.md#native-runbook) before reporting full TypeScript or reproducibility.
+Run `python3 scripts/verify_tv.py` to validate declared dependencies, TV plugin settings, native pipeline names and landscape orientation. Flags `--installed`, `--android` and `--tvos` separately require real packages and generated target files. These checks do not compile a native project. Run `./scripts/check-app.sh` as described in [environment](ENVIRONMENT.md#native-runbook) before reporting full TypeScript or app reproducibility. The isolated suite can succeed while the app install fails.
 
 The [14 December log](evidence/remediation.txt) records source checks, the isolated clean QA install and actual blockers. The following Android TV cases all remain **not run**. Use only a dedicated test emulator or approved test device with the synthetic app foregrounded. Never save unrelated screens, raw device identifiers or unfiltered logs.
 

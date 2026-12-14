@@ -73,6 +73,8 @@ For a clean checkout with a populated writable pnpm cache, run `(cd scripts/qa &
 
 ## Remediation findings
 
+The [resumed Codex checks](evidence/resume.txt) reproduced the socket, read-only mount and KVM restrictions even with project-local downloads authorized. Check the actual shell before assuming the environment changed. A working DNS lookup and HTTPS connection to the npm registry enable app setup independently of the Android toolchain. Verify access to Android and Java distribution hosts before SDK setup. The project already contains the Git history and requires no new initialization.
+
 - A Python socket creation check returned EPERM for both IPv4 and IPv6. No registry or proxy override was set in the shell environment. DNS lookup failed for npm, Google Android downloads and Adoptium. Automatic approval review rejected the escalated registry HEAD request because sandbox escalation is disabled. User consent for project-local downloads, build and emulator was obtained separately. This consent does not change the execution profile. Do not use a proxy or alternate process to evade it.
 - 90–91 GiB free disk, 7.1 GiB usable RAM, 2.4 GiB available and 3.2 GiB swap in use during recorded checks. VT-x and kvm_intel/kvm modules are present. The kernel advertises 10:232 through sysfs but /dev/kvm is absent. Group 993 is kvm and is absent from the sandbox group list. This does not establish host group or ACL access. On the host check `id -G`, `ls -l /dev/kvm`, `test -r /dev/kvm && test -w /dev/kvm` and `emulator -accel-check`. If access fails, diagnose host ACLs and request separate permission before changing groups.
 - The owner approved up to the proposed 15–25 GiB planning budget for a project-local JDK, CLI SDK, emulator, TV image, AVD and build caches. Actual sizes depend on SDK, native toolchain and Gradle artifacts. Android Studio plus Emulator has a [16 GB RAM minimum](https://developer.android.com/studio/install). Use CLI tools alone here, one build worker and a separate launch phase. No sudo, system installation, permission changes or blanket license acceptance.
@@ -84,28 +86,22 @@ Run in a session permitted to access package hosts, Android build repositories a
 
 ### Application dependencies and clean install
 
-Start at the repository root with the pinned Node and pnpm on PATH. The bundled runtime on this host can be selected with the previous PATH export plus `export PATH="$PWD/.local/bin:$PATH"` while the local pnpm wrapper exists. Keep caches and tools inside the project. Allow a fresh clean install without deleting a working node_modules.
+Run from the existing checkout in a development environment with npm access. This step can complete independently of KVM. `scripts/check-app.sh` uses Node and pnpm on PATH, falling back to this machine's bundled Node and project-local pnpm launcher when missing. It prints both versions. Use Node 24.24.0 and pnpm 11.25.0. It keeps pnpm data and caches in .local.
 
 ```sh
-set -e
+cd /home/abhi/Projects/the-daily-cartoon
 ROOT="$PWD"
+./scripts/check-app.sh
+```
+
+With no app lock the script asks pnpm to resolve the actual TV package. With an existing lock it uses frozen mode. It verifies the installed package names and pins, regenerates the synthetic assets, type-checks the whole app and runs Expo's public config and compatibility checks. It then copies only the app inputs into a newly created temporary directory, installs from the frozen lock, compares the resulting lock byte for byte, and repeats type checking and the transport tests. The temporary directory is removed on exit. A network failure stops the sequence before semantic checks and is never a successful native result.
+
+For the remaining commands in this runbook, keep using the same project-local paths in the parent shell. The exports inside the script last only for that process.
+
+```sh
+export PATH="$HOME/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/bin:$ROOT/.local/bin:$PATH"
 export EXPO_NO_TELEMETRY=1
 export XDG_CACHE_HOME="$ROOT/.local/cache" XDG_DATA_HOME="$ROOT/.local/data"
-mkdir -p "$ROOT/.local"
-python3 scripts/generate_media.py
-cd tv-app
-pnpm install
-pnpm list --depth 0
-pnpm exec expo install --check
-pnpm exec expo config --type public
-pnpm run typecheck
-python3 ../scripts/verify_tv.py --installed
-CLEAN=$(mktemp -d "$ROOT/.local/frozen.XXXXXX")
-cp package.json pnpm-lock.yaml tsconfig.json app.json index.ts "$CLEAN/"
-cp -R src assets tests "$CLEAN/"
-(cd "$CLEAN" && pnpm install --frozen-lockfile && pnpm run typecheck && pnpm test)
-cmp pnpm-lock.yaml "$CLEAN/pnpm-lock.yaml"
-cd "$ROOT"
 ./scripts/check.sh
 ```
 
@@ -116,6 +112,7 @@ Review peer warnings, alias resolution and the new tv-app/pnpm-lock.yaml before 
 Use verified Linux x64 distributions from [Temurin 17](https://adoptium.net/temurin/releases/?version=17) and [Android command-line tools](https://developer.android.com/studio#command-tools). Verify the vendor SHA-256 values before extraction. Set JDK_ARCHIVE and TOOLS_ARCHIVE to their local paths, JDK_SHA256 and TOOLS_SHA256 to the published checksums. These commands assume fresh destinations and an existing unzip utility. Review all SDK terms interactively. Do not automatically accept licenses.
 
 ```sh
+set -e
 cd "$ROOT"
 export JAVA_HOME="$ROOT/.local/jdk17" ANDROID_HOME="$ROOT/.local/android-sdk"
 export ANDROID_USER_HOME="$ROOT/.local/android-user" ANDROID_AVD_HOME="$ROOT/.local/avd"

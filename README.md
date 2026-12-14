@@ -19,7 +19,7 @@ With the QA dependencies already installed, only the second command is needed. I
 
 ## Run on a TV development target
 
-The app dependency install is still blocked here. After registry access and the target's toolchain are available, follow [the native runbook](docs/ENVIRONMENT.md#native-runbook). Use a TV development build. The mobile Expo Go app cannot validate this client.
+With npm access run `./scripts/check-app.sh` from the project root to install the TV app, check its full types and verify its lock in a clean directory. This step does not require the Android SDK or KVM. For subsequent TV builds, follow [the native runbook](docs/ENVIRONMENT.md#native-runbook). Use a TV development build. The mobile Expo Go app cannot validate this client.
 
 Navigate with Left/Right and Select. On the player, choose rewind, Play/Pause, forward, Restart or Back. Back/Menu returns to the selected tile. Resume survives returning home within the running app. To exercise the empty state, set `EXPO_PUBLIC_EMPTY_LINEUP=1` before starting Metro. Change the display name in `tv-app/app.json` and the fixture artwork in `tv-app/src/fixtures.ts`.
 
