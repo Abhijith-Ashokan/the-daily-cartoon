@@ -46,7 +46,7 @@ playback harness on a hardware-accelerated x86_64 runner. It does not rebuild
 the application or silently use a phone image.
 
 The first x86_64 cloud build at 97c9d59 succeeded (run 49387588426);
-source CI also passed. ARM64 native compilation, cloud emulator runtime,
+source CI also passed. First emulator attempt 49391297217 downloaded and\nverified the exact APK, then failed at runner preflight before provisioning.\nThe original logs did not identify the failing prerequisite. Use GitHub's\ndocumented KVM setup and explicit prerequisite diagnostics on the next run.\nARM64 native compilation, cloud emulator runtime,
 physical USB/LAN behavior and tvOS are separate gates, not established by
 adding these workflows. The baseline uses only synthetic media and does not
 contain unpublished v0.0.2 implementation. No production signing, public
