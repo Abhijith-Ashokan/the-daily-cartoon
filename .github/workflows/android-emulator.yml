@@ -171,12 +171,27 @@ jobs:
         if: always() && steps.playback.outcome != 'skipped'
         run: bash scripts/stop-tv.sh
 
+      - name: Bind playback evidence to exact APK
+        if: steps.playback.outcome == 'success'
+        shell: bash
+        env:
+          SOURCE_SHA: ${{ steps.source.outputs.sha }}
+          BUILD_RUN_ID: ${{ inputs.build_run_id }}
+          BUILD_ARTIFACT: ${{ steps.source.outputs.artifact }}
+        run: |
+          jq -n --arg source "$SOURCE_SHA" --arg build_run "$BUILD_RUN_ID" \
+            --arg build_artifact "$BUILD_ARTIFACT" --arg apk_sha256 "$TDC_APK_SHA" \
+            --arg emulator_run "$GITHUB_RUN_ID" --arg emulator_attempt "$GITHUB_RUN_ATTEMPT" \
+            '{source:$source,build_run:$build_run,build_artifact:$build_artifact,apk_sha256:$apk_sha256,emulator_run:$emulator_run,emulator_attempt:$emulator_attempt,playback:"pass"}' \
+            > .local/tv-run/PLAYBACK_INFO.json
+
       - name: Save synthetic playback evidence
         if: steps.playback.outcome == 'success'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: tdc-tv-playback-${{ inputs.build_run_id }}-${{ github.run_attempt }}
           path: |
+            .local/tv-run/PLAYBACK_INFO.json
             .local/tv-run/bay-*.png
             .local/tv-run/night-*.png
           include-hidden-files: true
