@@ -1,3 +1,5 @@
+Local paths redacted for publication review.
+
 $ git --git-dir=.local/git log -2 --oneline
 6c01d72 Verify TV source pins and clean QA install, guard emulator launch and record native blockers
 10d9baf Initialize v0.0.1 shared TV feasibility probe, synthetic fixtures and project documentation
@@ -15,12 +17,12 @@ exit=128
 
 $ findmnt -T .git -o TARGET,FSTYPE,VFS-OPTIONS
 TARGET                                     FSTYPE VFS-OPTIONS
-/home/abhi/Projects/the-daily-cartoon/.git tmpfs  ro,nosuid,nodev,relatime
+$ROOT/.git tmpfs  ro,nosuid,nodev,relatime
 exit=0
 
 $ findmnt -T . -o TARGET,FSTYPE,VFS-OPTIONS
 TARGET                                FSTYPE VFS-OPTIONS
-/home/abhi/Projects/the-daily-cartoon ext4   rw,nosuid,nodev,relatime
+$ROOT ext4   rw,nosuid,nodev,relatime
 exit=0
 
 $ python3 -c import socket
@@ -81,7 +83,7 @@ PASS source config only: Android + iOS pipelines, TV plugin, video, SDK 58 pins
 [WARN] GET https://registry.npmjs.org/react error (ENOTFOUND). Will retry in 1 minute. 1 retries left.
 [ERR_PNPM_META_FETCH_FAIL] GET https://registry.npmjs.org/@react-native-tvos%2Fconfig-tv: fetch failed
 
-This error happened while installing a direct dependency of /home/abhi/Projects/the-daily-cartoon/tv-app
+This error happened while installing a direct dependency of $ROOT/tv-app
 exit=1
 
 $ python3 scripts/verify_tv.py --installed

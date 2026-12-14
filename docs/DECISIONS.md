@@ -14,17 +14,21 @@ The [product specification](PRODUCT_SPEC.md) records approved behavior. The foll
 
 ## Technical choices for this spike
 
-- Trial one Expo/React Native TV app with expo-video. Compatibility is based on upstream documentation and source review. Revisit after actual builds and remote testing. Native platform adapters and any split into separate apps require evidence and owner review for major changes.
+- Trial one Expo/React Native TV app with expo-video. The Android TV emulator ran the shared probe. Keep tvOS feasibility open until compilation and remote testing on Apple hardware or simulator. Native platform adapters and any split into separate apps require evidence and owner review for major changes.
 - Use bundled generated clips instead of a temporary server to isolate local decoding and navigation. Use debug logging only with synthetic sources. Remove or replace the fixture provider during backend integration.
 - Keep a separate pinned QA package to run without native dependencies. Its React DOM renderer and stubbed platform modules can expose state bugs but cannot validate the native focus engine, layout or decoder.
 - The display name lives in app.json and tile artwork references in fixtures.ts. Launcher artwork is deferred. The namespace local.household.tvprobe is provisional. No trademark or distribution claim.
-- Git uses a separate metadata path because the standard path is mounted read-only here. This is a local workaround, not a repository convention for future machines.
+- Git uses a separate metadata path on this laptop. The owner restored standard discovery through a .git pointer to .local/git. Preserve both.
 
 ## Remediation review · 14 December 2026
 
 - The owner withheld v0.0.1 acceptance. Keep work on this milestone until the native evidence has been reviewed. Do not start v0.0.2.
-- Preserve the single main history under .local/git. A read-only sandbox mount at .git prevents conventional discovery in this session. Use a standard Git pointer only after checking the actual host path. Never clean the metadata with a recursive removal of .local or ignored files. Keep the approved author local to this repository.
-- Future private GitHub name reserved in planning only, `the-daily-cartoon`. Obtain explicit approval before remote creation or push. No remote action is authorized by the local commit.
+- Preserve the single main history under .local/git. Never clean the metadata with a recursive removal of .local or ignored files. Keep the approved author local to this repository.
+- The [final step of v0.0.1](DEVELOPMENT_PLAN.md#final-v001-gate) is private publication to `Abhijith-Ashokan/the-daily-cartoon` with default branch `main` and tag `v0.0.1`. Require the validation report, owner acceptance and explicit final publication approval. Preserve the existing history and disclose historical identifiers before publication.
 - Owner approved project-local dependency and build-tool downloads, Android build and emulator under the described resource limits. Execution still requires a network-enabled session, usable KVM for the AVD and license review. No system or permission changes, paid services or account setup authorized.
-- Retain the current direct pins until registry and installed-peer checks are possible. Keep the independently reproducible QA graph separate. A missing app lock must remain visible.
+- After registry resolution, Expo's SDK 58 compatibility check and the [SDK 58 TypeScript template](https://registry.npmjs.org/expo-template-blank-typescript/58.0.39) agreed on Expo 58.1.3 and TypeScript 6.0.3. Pin those in the app only. Keep the TV alias at 0.88.0-0 and React at 19.3.0 per the [SDK family table](https://docs.expo.dev/versions/latest/). The QA graph stays separate.
+- Require Leanback through the TV plugin as well as guarding mobile execution in JS. The plugin removes the explicit Android orientation attribute. Verify landscape on the actual TV.
+- Let Expo Video’s Android media session handle the dedicated key. An additional JS toggle caused a pause and immediate restart on the emulator. On tvOS handle release or an actionless tap, normalizing the native numeric action despite the declared string type. Check this on Apple TV.
+- Preserve Replay when Android reports idle after playToEnd. Request fresh Back focus when a loading player changes to an error. Specify both tile dimensions because the native image height otherwise clipped the 720p row.
+- The owner reviewed and accepted the Android SDK license specifically for this local build. No other license or account action was authorized.
 - Prefer a CLI-only 720p TV device with two cores and 1,536 MiB guest RAM, build first and run separately. The 3 GiB available-memory check is a local precaution. Use a physical TV or more capable host if the image cannot run within the budget.

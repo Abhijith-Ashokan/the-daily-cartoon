@@ -4,7 +4,7 @@
 
 | Check | Observation |
 |---|---|
-| pwd, ls, git status | /home/abhi/Projects/the-daily-cartoon had no user project files or discoverable repository. No sibling TimeTV or ~/TimeTV was visible. |
+| pwd, ls, git status | $ROOT had no user project files or discoverable repository. No sibling TimeTV or ~/TimeTV was visible. |
 | uname, /etc/os-release, lscpu | Ubuntu 26.04.1 LTS, Linux 7.0.0-48-generic, x86_64, Intel i7-8750H with VT-x. Owner-reported MSI GL63 8RC and GTX 1050 4 GB. nvidia-smi could not communicate with the driver here. |
 | free -h, df -h . | At entry, 7.1 GiB RAM, 1.7 GiB available, 2.9 of 4.0 GiB swap used, 91 GiB disk free. Memory varied during the run. |
 | python3 -V, python3 -m venv .venv | 3.14.4, isolated environment successfully created with pip 25.1.1. No pip dependencies required. |
@@ -22,34 +22,19 @@ Run one job at a time. Use one Metro worker and one Gradle worker, no persistent
 
 ## Local Git
 
-Remediation confirmed with `findmnt -T .git` that .git is a read-only tmpfs mount. The parent checkout is writable ext4. The sandbox restricts this path independently of ownership, so chmod and chown cannot solve the mount restriction. Do not remove the mount or change permissions here. Plain `git init -b main` could not create hooks. The project root is the **only working tree**. A separate metadata directory was initialized on main and configured with core.bare=false and core.worktree=../.. under .local/git. Initial commit `10d9baf` uses the owner-supplied GitHub noreply identity, configured with `git --git-dir=.local/git config --local` for user.name and user.email. No remote or global changes. The owner requires separate approval before creating a private GitHub repository or pushing.
-
-```sh
-cd /home/abhi/Projects/the-daily-cartoon
-GIT_DIR="$PWD/.local/git" git rev-parse --show-toplevel
-GIT_DIR="$PWD/.local/git" git status --short --branch
-GIT_DIR="$PWD/.local/git" git remote -v
-```
-
-Preserve .local/git. On an unrestricted host first inspect `ls -ld .git` and `git status`. If a real repository appears, reconcile it before doing anything. Only if .git is genuinely absent, a standard Git pointer file can connect this same metadata without moving it. From the project root:
-
-```sh
-test -f .local/git/HEAD && test ! -e .git && test ! -L .git && (set -C; printf 'gitdir: .local/git\n' > .git)
-```
-
-Never overwrite an existing .git. Verify root, branch and status again. Confirm the root commit with `git rev-list --max-parents=0 HEAD` and run `git fsck --full`. The repository-local identity is already configured. Never delete .local/git when cleaning caches.
+The owner restored ordinary Git discovery with a .git pointer to .local/git. `git status --short --branch` works from the repository root. The sandbox mounts metadata read-only for ordinary commands. Preserve both paths and the existing local author. Never recursively remove .local or clean all ignored files. The owner’s .codex directory is ignored locally. No remote creation or push is authorized.
 
 ## Pinned baseline and sources
 
-Rechecked on 14 December 2026. Expo's table verifies the SDK family and React version. The TV fork and plugin releases verify the specified tags, and Expo Video falls in the documented range. Expo patch 58.0.17 remains a candidate pending registry resolution. Only the QA tree was installed. Source checks cannot verify transitive dependencies or native builds.
+Rechecked on 14 December 2026. Expo's table verifies the SDK family and React version. The TV fork and plugin releases verify the specified tags, and Expo Video falls in the documented range. The app now has a verified frozen lock. The [SDK 58 TypeScript template](https://registry.npmjs.org/expo-template-blank-typescript/58.0.39) and online Expo check informed the exact app pins. See [measured results](HANDOFF_STATUS.md).
 
 | Choice | Reason and source |
 |---|---|
 | Node 24.24.0 LTS, pnpm 11.25.0 | Available and used locally. [Expo SDK 58 release notes](https://expo.dev/changelog/sdk-58) require at least 24.3 on Node 24. [Node release lines](https://nodejs.org/en/about/previous-releases). |
-| Expo 58.0.17, React 19.3.0, react-native alias npm:react-native-tvos@0.88.0-0 | [Expo SDK table](https://docs.expo.dev/versions/latest/) maps 58 to RN TV 0.88 and this React version. [TV fork releases](https://github.com/react-native-tvos/react-native-tvos/releases) include the chosen version. Exactly one RN runtime. No floating stable tag or mobile RN dependency. |
+| Expo 58.1.3, React 19.3.0, react-native alias npm:react-native-tvos@0.88.0-0 | [Expo SDK table](https://docs.expo.dev/versions/latest/) maps 58 to RN TV 0.88 and this React version. [TV fork releases](https://github.com/react-native-tvos/react-native-tvos/releases) include the chosen version. Exactly one RN runtime. No floating stable tag or mobile RN dependency. |
 | @react-native-tvos/config-tv 0.1.7 | [TV guide](https://docs.expo.dev/guides/building-for-tv/) and [plugin releases](https://github.com/react-native-tvos/config-tv/releases). isTV is always true, so the iOS pipeline targets tvOS and Android receives TV manifest changes. Check generated projects before building. |
-| expo-video 58.0.14 | [Versioned video API](https://docs.expo.dev/versions/v58.0.0/sdk/video/) and TV guide list support. Local asset IDs, VideoView, status, playing, timeUpdate and playToEnd are the intended probe surface. Device-specific event and remote behavior is unverified. |
-| TypeScript 5.9.3, @types/react 19.3.3 | Available stable compiler for offline QA, matching React type family. Use strict mode and Expo's base config. RN 0.88 strict definitions still require the real dependency check. |
+| expo-video 58.0.14 | [Versioned video API](https://docs.expo.dev/versions/v58.0.0/sdk/video/) and TV guide list support. Local asset IDs, VideoView, status, playing, timeUpdate and playToEnd are the intended probe surface. See [Android observations](evidence/android-tv.txt). Apple runtime testing is pending. |
+| TypeScript 6.0.3, @types/react 19.3.3 | Full application check uses Expo’s strict base configuration with the installed TV types. Isolated QA retains 5.9.3. |
 | JDK 17, Gradle wrapper 9.4.1, Android compile API 37 and target 36 | [RN setup](https://reactnative.dev/docs/set-up-your-environment), [Expo upgrade diff from 57 to 58](https://docs.expo.dev/bare/upgrade/) and SDK table. JDK major pinned in .java-version. Verify generated wrapper against this version before building. [Gradle can run on JDK 25 from 9.1](https://docs.gradle.org/current/userguide/compatibility.html), which alone cannot establish Android plugin or Expo compatibility. |
 | Apple TV | Use macOS with Xcode 26.4 or newer per SDK 58, matching tvOS SDK and Apple TV simulator runtime, plus CocoaPods. The general TV guide's older minimum alone is insufficient. Verify the generated deployment target on Mac. |
 | Isolated test tools | scripts/qa/pnpm-lock.yaml pins the complete separate test graph, including React DOM and React 19.3.1, JSDOM 31.0.1, ESLint 10.0.1 and typescript-eslint 8.74.0. Cached transitive revisions are constrained only here. Never use this graph to build the app. |
@@ -61,7 +46,7 @@ Rechecked on 14 December 2026. Expo's table verifies the SDK family and React ve
 Use normal PATH tools when available. On this machine the following enables the bundled runtime for the current shell without installing software. The existing QA install can run directly.
 
 ```sh
-cd /home/abhi/Projects/the-daily-cartoon
+cd "$(git rev-parse --show-toplevel)"
 RUNTIME="$HOME/.cache/codex-runtimes/codex-primary-runtime/dependencies/node"
 export PATH="$RUNTIME/bin:$PATH"
 node -v
@@ -71,7 +56,7 @@ node "$RUNTIME/node_modules/pnpm/bin/pnpm.cjs" --version
 
 For a clean checkout with a populated writable pnpm cache, run `(cd scripts/qa && pnpm install --offline --frozen-lockfile --ignore-scripts)` before checking. Omit --offline if the pinned packages must be fetched. This session used a temporary project-local copy of the pre-existing pnpm cache because the default SQLite store was read-only. Only the QA installation needs this cache. QA is never linked to the native package.
 
-## Remediation findings
+## Earlier sandbox findings (historical)
 
 The [resumed Codex checks](evidence/resume.txt) reproduced the socket, read-only mount and KVM restrictions even with project-local downloads authorized. Check the actual shell before assuming the environment changed. A working DNS lookup and HTTPS connection to the npm registry enable app setup independently of the Android toolchain. Verify access to Android and Java distribution hosts before SDK setup. The project already contains the Git history and requires no new initialization.
 
@@ -82,14 +67,14 @@ The [resumed Codex checks](evidence/resume.txt) reproduced the socket, read-only
 
 ## Native runbook
 
-Run in a session permitted to access package hosts, Android build repositories and the relevant local devices. The commands below are pending, except for the recorded attempts in [the evidence log](evidence/remediation.txt). ADB and Metro also need socket access.
+See the [app log](evidence/app-check.txt) for actual results. npm and SDK downloads now work. ADB, Metro and the emulator have separate device and resource requirements.
 
 ### Application dependencies and clean install
 
-Run from the existing checkout in a development environment with npm access. This step can complete independently of KVM. `scripts/check-app.sh` uses Node and pnpm on PATH, falling back to this machine's bundled Node and project-local pnpm launcher when missing. It prints both versions. Use Node 24.24.0 and pnpm 11.25.0. It keeps pnpm data and caches in .local.
+Run from the existing checkout in a development environment with npm access. This step can complete independently of KVM. `scripts/check-app.sh` prefers the bundled Node if it matches .node-version and falls back to the local pnpm launcher if pnpm is missing on PATH. It prints both versions. Use Node 24.24.0 and pnpm 11.25.0. It keeps pnpm data and Expo CLI state under .local. The local pnpm launcher requires the original HOME, so scope the temporary HOME to Expo itself.
 
 ```sh
-cd /home/abhi/Projects/the-daily-cartoon
+cd "$(git rev-parse --show-toplevel)"
 ROOT="$PWD"
 ./scripts/check-app.sh
 ```
@@ -99,17 +84,34 @@ With no app lock the script asks pnpm to resolve the actual TV package. With an 
 For the remaining commands in this runbook, keep using the same project-local paths in the parent shell. The exports inside the script last only for that process.
 
 ```sh
-export PATH="$HOME/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/bin:$ROOT/.local/bin:$PATH"
+export PATH="$HOME/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/bin:$ROOT/.local/bin:$ROOT/.venv/bin:$PATH"
 export EXPO_NO_TELEMETRY=1
 export XDG_CACHE_HOME="$ROOT/.local/cache" XDG_DATA_HOME="$ROOT/.local/data"
-./scripts/check.sh
 ```
 
 Review peer warnings, alias resolution and the new tv-app/pnpm-lock.yaml before committing. The independent scripts/qa/pnpm-lock.yaml cannot substitute for it. If an SDK constraint conflicts, reconcile against the versioned Expo table before changing the direct pins.
 
+### Generate the TV projects
+
+For a fresh checkout after the app check, generate both targets from the pinned [bare SDK 58 template](https://registry.npmjs.org/expo-template-bare-minimum/58.0.39). This works without an npm executable. The current checkout already has both ignored trees. Inspect them before regenerating. Do not use a clean prebuild over unreviewed changes.
+
+```sh
+(
+  set -e
+  cd "$ROOT/tv-app"
+  test ! -e android
+  test ! -e ios
+  f="$ROOT/.local/expo-template-bare-minimum-58.0.39.tgz"
+  curl -fsS https://registry.npmjs.org/expo-template-bare-minimum/-/expo-template-bare-minimum-58.0.39.tgz -o "$f"
+  test "$(openssl dgst -sha512 -binary "$f" | openssl base64 -A)" = 'dwIhfLcSRdSYlsCbxrrIwvilE+CBYaP0zHhuJGqYHZdRZXfx7ksbgVsmVnE+f49MW8OgN5oZfXbyQbIMx2ORBQ=='
+  HOME="$ROOT/.local/expo-home" CI=1 ./node_modules/.bin/expo prebuild --no-install --template "$f" --skip-dependency-update react-native,react --platform all
+  python3 ../scripts/verify_tv.py --installed --android --tvos
+)
+```
+
 ### Android CLI setup and build
 
-Use verified Linux x64 distributions from [Temurin 17](https://adoptium.net/temurin/releases/?version=17) and [Android command-line tools](https://developer.android.com/studio#command-tools). Verify the vendor SHA-256 values before extraction. Set JDK_ARCHIVE and TOOLS_ARCHIVE to their local paths, JDK_SHA256 and TOOLS_SHA256 to the published checksums. These commands assume fresh destinations and an existing unzip utility. Review all SDK terms interactively. Do not automatically accept licenses.
+The local toolchain is installed. On a new host use verified Linux x64 distributions from [Temurin 17](https://adoptium.net/temurin/releases/?version=17) and [Android command-line tools](https://developer.android.com/studio#command-tools). Verify the vendor SHA-256 values before extraction. Set JDK_ARCHIVE and TOOLS_ARCHIVE to their local paths, JDK_SHA256 and TOOLS_SHA256 to the published checksums. These commands assume fresh destinations and an existing unzip utility. Review all SDK terms interactively. Do not automatically accept licenses.
 
 ```sh
 set -e
@@ -118,6 +120,12 @@ export JAVA_HOME="$ROOT/.local/jdk17" ANDROID_HOME="$ROOT/.local/android-sdk"
 export ANDROID_USER_HOME="$ROOT/.local/android-user" ANDROID_AVD_HOME="$ROOT/.local/avd"
 export GRADLE_USER_HOME="$ROOT/.local/gradle"
 export PATH="$JAVA_HOME/bin:$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+export CMAKE_BUILD_PARALLEL_LEVEL=1 CMAKE_VERSION=3.30.5
+```
+
+Only for an empty tool directory, after setting the archive and checksum variables above, run the following. The exact revisions and digests are in the [verification log](evidence/app-check.txt).
+
+```sh
 printf '%s  %s\n' "$JDK_SHA256" "$JDK_ARCHIVE" "$TOOLS_SHA256" "$TOOLS_ARCHIVE" | sha256sum -c -
 mkdir "$JAVA_HOME" "$ANDROID_HOME"
 mkdir -p "$ANDROID_HOME/cmdline-tools" "$ANDROID_AVD_HOME" "$ANDROID_USER_HOME"
@@ -126,28 +134,46 @@ unzip -q "$TOOLS_ARCHIVE" -d "$ANDROID_HOME/cmdline-tools"
 mv "$ANDROID_HOME/cmdline-tools/cmdline-tools" "$ANDROID_HOME/cmdline-tools/latest"
 java -version
 sdkmanager --list
-sdkmanager --install "platform-tools" "platforms;android-37" "build-tools;37.0.0" "emulator"
-cd tv-app
-pnpm exec expo prebuild --platform android --no-install
-python3 ../scripts/verify_tv.py --installed --android
-(cd android && ./gradlew --no-daemon --max-workers=1 -PreactNativeArchitectures=x86_64 :app:assembleDebug)
+sdkmanager --install "platform-tools" "platforms;android-37.0" "build-tools;37.0.0" "ndk;27.1.12297006" "cmake;3.30.5"
 ```
 
-Confirm available SDK package revisions against the generated Gradle project and [API 37 setup](https://developer.android.com/about/versions/17/setup-sdk). Install the matching NDK and CMake with `sdkmanager --install "ndk;$NDK_VERSION" "cmake;$CMAKE_VERSION"` when required. Check the merged manifest for Leanback launch, landscape and no touchscreen requirement. Verify the debug APK includes x86_64 libraries. No global Gradle is needed. Stop the build process before starting the emulator.
+Gradle also provisioned build-tools 36.0.0 and CMake 3.22.1 under the same local SDK and license. The cold build put significant pressure on RAM and swap. Wait for it to finish and recheck memory before starting the AVD. For a build from the existing setup use the exports above and run the following from the root. Keep the project-local HOME confined to this subshell.
+
+```sh
+(
+  export HOME="$ROOT/.local/expo-home" CI=1 ANDROID_SDK_ROOT="$ANDROID_HOME"
+  export JAVA_TOOL_OPTIONS="-Duser.home=$HOME -XX:ActiveProcessorCount=2"
+  cd "$ROOT/tv-app/android"
+  ./gradlew --no-daemon --no-parallel --max-workers=1 -Dorg.gradle.jvmargs="-Xmx1152m -XX:MaxMetaspaceSize=448m -XX:+UseSerialGC" -Pkotlin.compiler.execution.strategy=in-process -PreactNativeArchitectures=x86_64 :app:assembleDebug
+)
+```
+
+Confirm available SDK package revisions against the generated Gradle project and [API 37 setup](https://developer.android.com/about/versions/17/setup-sdk). The TV plugin removes the explicit screen orientation from the Android manifest. Check the merged manifest for Leanback launch and optional touch, then verify landscape on TV. Verify the debug APK includes x86_64 libraries. No global Gradle is needed. Stop the build process before starting the emulator.
 
 ### TV virtual device and launch
 
-Choose an x86_64 TV image actually listed by [sdkmanager](https://developer.android.com/tools/sdkmanager) and a 720p TV profile from [avdmanager](https://developer.android.com/tools/avdmanager). Confirm the candidate IDs below. Never substitute a phone image. Avoid overwriting an existing AVD.
+The existing HouseholdTV720 AVD is provisioned. Skip creation on this host. For a new host choose an x86_64 TV image actually listed by [sdkmanager](https://developer.android.com/tools/sdkmanager) and a 720p TV profile from [avdmanager](https://developer.android.com/tools/avdmanager). Confirm the candidate IDs below. Never substitute a phone image. Avoid overwriting an existing AVD.
 
 ```sh
 cd "$ROOT"
 TV_IMAGE='system-images;android-36;google-tv;x86_64'
 sdkmanager --list | grep -F "$TV_IMAGE"
 avdmanager list device | grep -F 'tv_720p'
-sdkmanager --install "$TV_IMAGE"
+sdkmanager --install "emulator" "$TV_IMAGE"
 avdmanager create avd -n HouseholdTV720 -k "$TV_IMAGE" -d tv_720p
-./scripts/android-tv.sh --check
-./scripts/android-tv.sh --start
+```
+
+On a host with KVM use `./scripts/android-tv.sh --start` for the windowed launcher. The measured headless run used the same guard and a dedicated local ADB port. Keep the ports free and the same environment in each terminal. Run the following in a subshell so the local HOME does not affect the pnpm launcher.
+
+```sh
+(
+  set -e
+  export HOME="$ROOT/.local/expo-home" ANDROID_SDK_ROOT="$ANDROID_HOME"
+  export ANDROID_ADB_SERVER_PORT=5041 ADB_SERVER_SOCKET=tcp:localhost:5041
+  ./scripts/android-tv.sh --check
+  adb start-server
+  emulator -avd HouseholdTV720 -memory 1536 -cores 2 -no-snapshot -accel on -gpu auto -no-window -no-boot-anim -port 5580
+)
 ```
 
 The launcher requests two virtual cores, 1,536 MiB guest RAM, automatic graphics and no snapshots. It checks [KVM acceleration](https://developer.android.com/studio/run/emulator-acceleration) and uses a conservative 3 GiB available-memory threshold for guest plus host overhead, chosen for this laptop. Recheck memory before opening Metro. The [emulator CLI](https://developer.android.com/studio/run/emulator-commandline) documents the RAM range and snapshot behavior. If the image needs more memory, use a physical TV or larger host. Do not launch an unaccelerated guest.
@@ -156,18 +182,22 @@ In a second terminal with the same paths, select the actual running emulator ser
 
 ```sh
 cd "$ROOT/tv-app"
+export ANDROID_ADB_SERVER_PORT=5041 ADB_SERVER_SOCKET=tcp:localhost:5041
 adb devices
+# Set ANDROID_SERIAL to the dedicated emulator from the list before continuing.
+adb -s "${ANDROID_SERIAL:?Select the test emulator}" emu avd name
+adb -s "$ANDROID_SERIAL" shell getprop sys.boot_completed
 adb -s "$ANDROID_SERIAL" shell pm list features | grep leanback
 adb -s "$ANDROID_SERIAL" install -r android/app/build/outputs/apk/debug/app-debug.apk
 adb -s "$ANDROID_SERIAL" reverse tcp:8081 tcp:8081
-pnpm start
+HOME="$ROOT/.local/expo-home" EXPO_OFFLINE=1 ./node_modules/.bin/expo start --localhost --port 8081 --max-workers 1
 ```
 
-Launch from the TV launcher and follow the [native protocol](TEST_PLAN.md). If a physical TV is selected instead, build for its actual ABI and choose it explicitly. Do not run ADB against an unidentified target.
+Leave CI unset for live edits. In another terminal with the dedicated ADB settings, launch with `adb -s "$ANDROID_SERIAL" shell am start -n local.household.tvprobe/.MainActivity` as measured. Separately check the TV launcher on a device. Follow the [native protocol](TEST_PLAN.md). If a physical TV is selected instead, build for its actual ABI and choose it explicitly. Do not run ADB against an unidentified target.
 
 ### Apple TV readiness
 
-Use macOS, Xcode 26.4 or newer per the SDK 58 compatibility table, Xcode command-line tools, a compatible tvOS SDK and matching Apple TV simulator runtime, CocoaPods, the pinned Node and pnpm and a reviewed app lock. The general Expo TV guide lists tvOS SDK 17 or newer. The actual generated deployment target, dependencies and installed Xcode must agree. Do not infer the tvOS minimum from the iOS column.
+Use macOS, Xcode 26.4 or newer per the SDK 58 compatibility table, Xcode command-line tools, a compatible tvOS SDK and matching Apple TV simulator runtime, CocoaPods, the pinned Node and pnpm and a reviewed app lock. The general Expo TV guide lists tvOS SDK 17 or newer. The generated target, Expo and ExpoVideo podspecs specify tvOS 16.4. Verify the resolved pods and installed Xcode on Mac. Do not infer the tvOS minimum from the iOS column.
 
 ```sh
 xcodebuild -version

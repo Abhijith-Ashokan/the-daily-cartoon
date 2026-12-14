@@ -14,7 +14,7 @@ global.IS_REACT_ACT_ENVIRONMENT = true;
 const { createRoot } = require('react-dom/client');
 const appPath = path.resolve(__dirname, '../../tv-app');
 
-function mount(t, empty = false) {
+function mount(t, empty = false, os = 'ios') {
   const remote = {};
   const listeners = {};
   const player = {
@@ -27,7 +27,7 @@ function mount(t, empty = false) {
     'react/jsx-runtime': require('react/jsx-runtime'),
     '../app.json': require('../../tv-app/app.json'),
     'react-native': {
-      Platform: { isTV: true }, useWindowDimensions: () => ({ width: 960, height: 540 }),
+      Platform: { isTV: true, OS: os }, useWindowDimensions: () => ({ width: 960, height: 540 }),
       View: 'div', Text: 'span', Image: () => null,
       Pressable: props => h('button', {
         onClick: props.onPress, onFocus: props.onFocus, onBlur: props.onBlur,
@@ -113,13 +113,39 @@ test('mock home, focus styling, select, media key, seek, Back and separate resum
   assert.equal(player.currentTime, 5);
 });
 
+test('Android media key leaves the toggle to the native media session', t => {
+  const { press, player, remote } = mount(t, false, 'android');
+  press('Sunset Sail');
+  act(() => remote.send({ eventType: 'playPause', eventKeyAction: 1 }));
+  assert.equal(player.playing, true);
+  press('Pause');
+  assert.equal(player.playing, false);
+});
+
+test('Apple TV media key toggles once on release, including release-only TV taps', t => {
+  const { press, player, remote } = mount(t);
+  press('Sunset Sail');
+  const send = eventKeyAction => act(() => remote.send({ eventType: 'playPause', eventKeyAction }));
+  send(1);
+  assert.equal(player.playing, false);
+  send('0');
+  assert.equal(player.playing, false);
+  send('1');
+  assert.equal(player.playing, true);
+  send(undefined);
+  assert.equal(player.playing, false);
+});
+
 test('mock end event allows immediate replay and restart', t => {
   const { press, player, listeners } = mount(t);
   press('Sunset Sail');
   player.currentTime = 18;
   player.playing = false;
   act(() => listeners.playToEnd());
+  act(() => listeners.statusChange({ status: 'idle' }));
+  assert.ok(document.body.textContent.includes('Replay'));
   press('Replay');
+  act(() => listeners.statusChange({ status: 'readyToPlay' }));
   assert.equal(player.currentTime, 0);
   assert.equal(player.playing, true);
   press('+5 s');
@@ -128,9 +154,11 @@ test('mock end event allows immediate replay and restart', t => {
 });
 
 test('mock playback error is distinct from empty and permits exit', t => {
-  const { press, player } = mount(t);
-  player.status = 'error';
+  const { press, player, button, listeners } = mount(t);
+  player.status = 'loading';
   press('Sunset Sail');
+  act(() => listeners.statusChange({ status: 'error' }));
+  assert.equal(button('Back').dataset.preferred, 'true');
   assert.match(document.body.textContent, /Playback failed/);
   assert.equal(player.playing, false);
   press('Back');

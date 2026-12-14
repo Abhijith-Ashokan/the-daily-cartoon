@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { BackHandler, Text, View, useTVEventHandler } from 'react-native';
+import { BackHandler, Platform, Text, View, useTVEventHandler } from 'react-native';
 import { useEvent, useEventListener } from 'expo';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import type { Programme } from './fixtures';
@@ -27,6 +27,8 @@ export function Player({ item, saved, unit, onLeave }: Props) {
   const [ended, setEnded] = useState(false);
   const started = useRef(false);
   const ready = status === 'readyToPlay';
+  // Android reports idle immediately after playToEnd. Replay must stay available.
+  const canControl = ready || (ended && status === 'idle');
 
   useEventListener(player, 'timeUpdate', ({ currentTime }) => trace('timeUpdate', currentTime));
   useEventListener(player, 'playToEnd', () => {
@@ -55,12 +57,17 @@ export function Player({ item, saved, unit, onLeave }: Props) {
   }, [back]);
 
   function playPause() {
-    if (!ready) return;
+    if (!canControl) return;
     toggle(player, ended);
     setEnded(false);
   }
-  useTVEventHandler(event => {
-    if (event.eventType === 'playPause' && event.eventKeyAction !== 1) playPause();
+  useTVEventHandler(({ eventType, eventKeyAction }) => {
+    // Android's Expo Video media session already toggles the player.
+    if (Platform.OS === 'android') return;
+    // tvOS taps can arrive as release only. Native sends numbers despite the string type.
+    if (eventType === 'playPause' && (eventKeyAction == null || String(eventKeyAction) === '1')) {
+      playPause();
+    }
   });
 
   function jump(delta: number) {
@@ -77,7 +84,7 @@ export function Player({ item, saved, unit, onLeave }: Props) {
         paddingBottom: 26 * unit, paddingTop: 10 * unit, gap: 14 * unit,
         flexDirection: 'row', alignItems: 'center',
       }}>
-        {ready ? (
+        {canControl ? (
           <>
             <FocusButton label="−5 s" unit={unit} onPress={() => jump(-5)} />
             <FocusButton label={ended ? 'Replay' : isPlaying ? 'Pause' : 'Play'}
@@ -94,7 +101,8 @@ export function Player({ item, saved, unit, onLeave }: Props) {
             {status === 'error' ? 'Playback failed. Go back and try again.' : 'Loading…'}
           </Text>
         )}
-        <FocusButton label="Back" unit={unit} preferred={status === 'error'} onPress={back} />
+        <FocusButton key={status === 'error' ? 'error-back' : 'back'} label="Back"
+          unit={unit} preferred={status === 'error'} onPress={back} />
       </View>
     </View>
   );

@@ -1,0 +1,94 @@
+v0.0.1 remediation, 14 December 2026
+Starting HEAD 06acd24 on main. Selected observations and exit codes, sanitized.
+Run from the root with the exports and verified archives in docs/ENVIRONMENT.md.
+
+git status --short --branch  (0)
+## main
+?? .codex/
+git rev-parse --git-dir  (0)  -> .local/git
+Ordinary sandbox has writable checkout and read-only Git metadata.
+curl -sS -o /dev/null --max-time 12 -w '%{http_code}' https://registry.npmjs.org/  (0)
+200
+./scripts/android-tv.sh --check  (1)
+KVM device unavailable or inaccessible to this user.
+Android emulator executable missing.
+Host memory available: 2630 MiB
+Low headroom. Close heavy apps or use a physical TV.
+
+./scripts/check-app.sh  (2, initial run with pinned Node on PATH)
+Node v24.24.0, pnpm 11.25.0, installed original direct pins.
+src/Player.tsx(63,44): error TS2367: This comparison appears to be unintentional because the types 'string | undefined' and 'number' have no overlap.
+node --test --test-isolation=none --test-name-pattern='media key' scripts/qa/smoke.test.cjs  (1 before fix, 0 after)
+Old handler ignored a release-only tap. After the fix both selected cases passed.
+(cd tv-app && pnpm run lint && pnpm run typecheck)  (0)
+Expo initially could not create ~/.expo. Scoped HOME to .local/expo-home for Expo.
+CI=1 ./node_modules/.bin/expo install --check  (1 with original pins)
+  expo@58.0.17 - expected version: ~58.1.3
+  typescript@5.9.3 - expected version: ~6.0.3
+(cd tv-app && pnpm install --no-frozen-lockfile)  (0 after pin changes)
+One deprecated transitive dependency, glob@11.1.0. No peer warnings.
+One react-native-tvos@0.88.0-0 alias, no mobile RN package, React 19.3.0.
+
+./scripts/check-app.sh  (0 after remediation)
+PASS installed direct package identities and versions
+bay.mp4: H.264 960x540 yuv420p + AAC 48 kHz, 18s, full decode OK
+night.mp4: H.264 960x540 yuv420p + AAC 48 kHz, 18s, full decode OK
+tsc --noEmit  (0, both working and fresh installs)
+Expo public config: SDK 58, android + ios, landscape, isTV and androidTVRequired true
+Expo install --check: Dependencies are up to date
+Clean pnpm install --frozen-lockfile: 464 reused from store, 464 added
+cmp of app locks  (0)
+SHA-256 tv-app/pnpm-lock.yaml 68722773efa41872421803dc4d002dcbc15c090bfab8670b46d6e9be2efca48b
+Transport tests: 7 passed, 0 failed, 0 skipped.
+
+expo prebuild --no-install --template <verified expo-template-bare-minimum-58.0.39.tgz> --skip-dependency-update react-native,react --platform all  (0)
+python3 scripts/verify_tv.py --installed --android --tvos  (0)
+Android source: Gradle 9.4.1, MAIN + LEANBACK_LAUNCHER, Leanback required,
+touchscreen and faketouch optional. TV plugin removes explicit screenOrientation.
+Apple source: Podfile platform :tvos, Xcode appletvos, device family 3, tvOS 16.4.
+Expo and ExpoVideo podspecs declare tvOS 16.4. No pod install or Apple build.
+
+Project-local tool downloads, sha256sum -c before extraction  (0 each)
+0b0ac5eab6db6abaec68c9913bcddb31321e5da411c45073d520d9c125e6f7b4  OpenJDK17U-jdk_x64_linux_hotspot_17.0.21.1_2.tar.gz
+4e4c464f145a7512b57d088ac6c278c03c9eea610886b35a5e0804e74eedf583  commandlinetools-linux-15859902_latest.zip
+Temurin 17.0.21.1+2 and Android command-line tools 22.0.
+sdkmanager --list  (0)  Google TV API 36 x86_64 rev 4 available
+sdkmanager --install "platform-tools" "platforms;android-37.0" "build-tools;37.0.0" "ndk;27.1.12297006" "cmake;3.30.5"  (0)
+Only android-sdk-license accepted interactively with explicit owner authorization.
+sdkmanager --list_installed  (0)
+platform-tools 37.0.3, API 37.0 rev 2, build tools 37.0.0, NDK 27.1.12297006,
+CMake 3.30.5. sdkmanager reported a deprecation warning.
+
+Preliminary publication review, before the next local commit
+git rev-list --all  (3 commits)
+git ls-tree -r and git cat-file  (51 distinct historic blobs, all text)
+Reviewed commit metadata, paths, current files and original synthetic generator.
+Local pattern checks covered key headers, token formats, credential assignments,
+authenticated URLs, emails, home paths, names, dotted addresses and embedded data.
+No suspected credentials, copied media, binaries or build outputs identified.
+Version strings accounted for dotted-address matches. The app lock includes
+a public maintainer contact in the upstream glob deprecation message.
+History retains the owner name, username, local paths and GitHub noreply identity.
+Current copy redacts names and home paths in the handoff and evidence. The planned
+GitHub account and local machine specifications remain documented intentionally.
+Pattern checks cannot rule out every secret or establish ownership conclusively.
+Recheck the exact candidate before acceptance and disclose historical identifiers.
+
+git ls-files -ci --exclude-standard  (0, no entries)
+git check-ignore  (20 exclusions and 4 intended inclusions verified)
+git diff --exit-code 06acd24 -- scripts/qa/pnpm-lock.yaml scripts/qa/package.json scripts/qa/pnpm-workspace.yaml  (0)
+App lock: 7 direct pins match, 484 of 484 resolutions with SHA-512.
+QA lock: 6 direct pins match, 119 of 119 resolutions with SHA-512.
+SHA-256 scripts/qa/pnpm-lock.yaml f18a2913055d9aa5e2f0e6943b2c3a5810af775b254089d58da735fd861b74b0
+
+Final checks after native-driven changes
+./scripts/check-app.sh  (0, same lock and results above)
+python3 scripts/verify_tv.py --installed --android --tvos  (0)
+(cd tv-app && pnpm run lint)  (0)
+node --test --test-isolation=none --test-name-pattern='media key|end event|playback error' scripts/qa/smoke.test.cjs  (0)
+5 focused component cases passed. The added Android media-session, idle-after-end
+and delayed error focus checks each failed before their respective fix.
+sh -n scripts/check-app.sh  (0)
+git diff --check  (0)
+The remaining isolated tests and QA installation were not repeated.
+See android-tv.txt for the successful host KVM check, APK build and runtime findings.

@@ -44,7 +44,7 @@ export default function App() {
             {lineup.map(item => (
               <FocusButton key={item.id} label={item.title} preferred={preferred === item.id}
                 unit={unit} onPress={() => setSelected(item)}>
-                <Image source={item.artwork} style={{ width: 384 * unit, aspectRatio: 16 / 9 }} />
+                <Image source={item.artwork} style={{ width: 384 * unit, height: 216 * unit }} />
               </FocusButton>
             ))}
           </View>

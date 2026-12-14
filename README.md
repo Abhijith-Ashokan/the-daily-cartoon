@@ -6,6 +6,8 @@ A private TV app for a small daily selection of household videos. Today's progra
 
 Start with [the handoff status](docs/HANDOFF_STATUS.md) for actual results, [environment](docs/ENVIRONMENT.md) for pins and setup, and [test plan](docs/TEST_PLAN.md) for what still requires a TV.
 
+The app lock, clean frozen install, full TypeScript checks and both generated TV configurations passed. The x86_64 debug APK ran on a 720p Google TV emulator. [Android evidence](docs/evidence/android-tv.txt) covers focus, playback, replay and error recovery. Audible output, physical remotes and tvOS execution remain unverified. [Private publication](docs/DEVELOPMENT_PLAN.md#final-v001-gate) is the last v0.0.1 step and requires acceptance and separate final approval. There is no release tag yet.
+
 ## Run the low-memory checks
 
 From the repository root with Node 24.24.0, pnpm 11.25.0, Python 3 and FFmpeg with librsvg, libx264 and AAC:
@@ -29,4 +31,4 @@ Navigate with Left/Right and Select. On the player, choose rewind, Play/Pause, f
 - [Agent instructions](AGENTS.md), [original brief](docs/INITIAL_HANDOFF.md), [changes](CHANGELOG.md)
 - [Fixture instructions](test-media/README.md), shared client in `tv-app/`, offline checks in `scripts/qa/`
 
-In the restricted session the standard Git metadata path is read-only. The initial local commit is on main. From the project root use `GIT_DIR="$PWD/.local/git" git status --short`. Preserve that directory. See the [Git recovery note](docs/ENVIRONMENT.md#local-git).
+Use `git status --short --branch` normally. The local .git pointer refers to .local/git. Preserve both when cleaning build caches. See [local Git](docs/ENVIRONMENT.md#local-git).

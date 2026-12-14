@@ -6,7 +6,7 @@ root=$PWD
 export EXPO_NO_TELEMETRY=1
 export XDG_DATA_HOME="$root/.local/data" XDG_CACHE_HOME="$root/.local/cache"
 runtime="$HOME/.cache/codex-runtimes/codex-primary-runtime/dependencies/node"
-if ! command -v node >/dev/null && [ -x "$runtime/bin/node" ]; then
+if [ -x "$runtime/bin/node" ] && [ "$("$runtime/bin/node" --version)" = "v$(cat tv-app/.node-version)" ]; then
   export PATH="$runtime/bin:$PATH"
 fi
 if ! command -v pnpm >/dev/null && [ -x "$root/.local/bin/pnpm" ]; then
@@ -25,8 +25,13 @@ fi
 python3 ../scripts/verify_tv.py --installed
 python3 ../scripts/generate_media.py
 pnpm run typecheck
-pnpm exec expo config --type public
-pnpm exec expo install --check
+(
+  # Keep the Expo CLI cache local without changing HOME for the pnpm launcher.
+  export HOME="$root/.local/expo-home" CI=1
+  mkdir -p "$HOME"
+  ./node_modules/.bin/expo config --type public
+  ./node_modules/.bin/expo install --check
+)
 
 # Use an empty sibling of the tool caches, never delete an existing install.
 clean=$(mktemp -d "$root/.local/verify-app.XXXXXXXX")

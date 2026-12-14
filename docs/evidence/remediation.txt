@@ -1,11 +1,13 @@
+Local paths redacted for publication review.
+
 $ findmnt -T .git -o TARGET,SOURCE,FSTYPE,VFS-OPTIONS
 TARGET                                     SOURCE FSTYPE VFS-OPTIONS
-/home/abhi/Projects/the-daily-cartoon/.git tmpfs  tmpfs  ro,nosuid,nodev,relatime
+$ROOT/.git tmpfs  tmpfs  ro,nosuid,nodev,relatime
 exit=0
 
 $ findmnt -T . -o TARGET,SOURCE,FSTYPE,VFS-OPTIONS
 TARGET                                SOURCE                                           FSTYPE VFS-OPTIONS
-/home/abhi/Projects/the-daily-cartoon /dev/sda2[/home/abhi/Projects/the-daily-cartoon] ext4   rw,nosuid,nodev,relatime
+$ROOT /dev/sda2[$ROOT] ext4   rw,nosuid,nodev,relatime
 exit=0
 
 $ git status --short --branch
@@ -13,7 +15,7 @@ fatal: not a git repository (or any of the parent directories): .git
 exit=128
 
 $ git --git-dir=.local/git rev-parse --show-toplevel
-/home/abhi/Projects/the-daily-cartoon
+$ROOT
 exit=0
 
 $ git --git-dir=.local/git rev-parse --verify HEAD
@@ -46,7 +48,7 @@ exit=0
 
 $ df -h .
 Filesystem      Size  Used Avail Use% Mounted on
-/dev/sda2       228G  126G   90G  59% /home/abhi/Projects/the-daily-cartoon
+/dev/sda2       228G  126G   90G  59% $ROOT
 exit=0
 
 $ grep -E ^kvm /proc/modules
@@ -105,29 +107,29 @@ exit=1
 
 $ python3 scripts/verify_tv.py --android
 PASS source config only: Android + iOS pipelines, TV plugin, video, SDK 58 pins
-TV verification incomplete: [Errno 2] No such file or directory: '/home/abhi/Projects/the-daily-cartoon/tv-app/android/gradle/wrapper/gradle-wrapper.properties'
+TV verification incomplete: [Errno 2] No such file or directory: '$ROOT/tv-app/android/gradle/wrapper/gradle-wrapper.properties'
 exit=1
 
 $ python3 scripts/verify_tv.py --tvos
 PASS source config only: Android + iOS pipelines, TV plugin, video, SDK 58 pins
-TV verification incomplete: [Errno 2] No such file or directory: '/home/abhi/Projects/the-daily-cartoon/tv-app/ios/Podfile'
+TV verification incomplete: [Errno 2] No such file or directory: '$ROOT/tv-app/ios/Podfile'
 exit=1
 Working directory tv-app
 
 $ pnpm install --offline --ignore-scripts --reporter=append-only
-[ERR_PNPM_NO_OFFLINE_META] Failed to resolve @react-native-tvos/config-tv@0.1.7 in package mirror /home/abhi/Projects/the-daily-cartoon/.local/remediation/cache/pnpm/v11/metadata/registry.npmjs.org/@react-native-tvos/config-tv.jsonl
+[ERR_PNPM_NO_OFFLINE_META] Failed to resolve @react-native-tvos/config-tv@0.1.7 in package mirror $ROOT/.local/remediation/cache/pnpm/v11/metadata/registry.npmjs.org/@react-native-tvos/config-tv.jsonl
 
-This error happened while installing a direct dependency of /home/abhi/Projects/the-daily-cartoon/tv-app
+This error happened while installing a direct dependency of $ROOT/tv-app
 Progress: resolved 1, reused 0, downloaded 0, added 0
 exit=1
 
 $ ../scripts/qa/node_modules/.bin/tsc --noEmit --pretty false
 index.ts(1,39): error TS2307: Cannot find module 'expo' or its corresponding type declarations.
-index.ts(2,17): error TS6142: Module './src/App' was resolved to '/home/abhi/Projects/the-daily-cartoon/tv-app/src/App.tsx', but '--jsx' is not set.
+index.ts(2,17): error TS6142: Module './src/App' was resolved to '$ROOT/tv-app/src/App.tsx', but '--jsx' is not set.
 src/App.tsx(1,26): error TS2307: Cannot find module 'react' or its corresponding type declarations.
 src/App.tsx(2,66): error TS2307: Cannot find module 'react-native' or its corresponding type declarations.
-src/App.tsx(5,37): error TS6142: Module './FocusButton' was resolved to '/home/abhi/Projects/the-daily-cartoon/tv-app/src/FocusButton.tsx', but '--jsx' is not set.
-src/App.tsx(6,24): error TS6142: Module './Player' was resolved to '/home/abhi/Projects/the-daily-cartoon/tv-app/src/Player.tsx', but '--jsx' is not set.
+src/App.tsx(5,37): error TS6142: Module './FocusButton' was resolved to '$ROOT/tv-app/src/FocusButton.tsx', but '--jsx' is not set.
+src/App.tsx(6,24): error TS6142: Module './Player' was resolved to '$ROOT/tv-app/src/Player.tsx', but '--jsx' is not set.
 src/App.tsx(16,12): error TS17004: Cannot use JSX unless the '--jsx' flag is provided.
 src/App.tsx(21,7): error TS17004: Cannot use JSX unless the '--jsx' flag is provided.
 src/App.tsx(26,24): error TS7006: Parameter 'previous' implicitly has an 'any' type.
@@ -148,7 +150,7 @@ src/Player.tsx(1,58): error TS2307: Cannot find module 'react' or its correspond
 src/Player.tsx(2,60): error TS2307: Cannot find module 'react-native' or its corresponding type declarations.
 src/Player.tsx(3,44): error TS2307: Cannot find module 'expo' or its corresponding type declarations.
 src/Player.tsx(4,43): error TS2307: Cannot find module 'expo-video' or its corresponding type declarations.
-src/Player.tsx(6,37): error TS6142: Module './FocusButton' was resolved to '/home/abhi/Projects/the-daily-cartoon/tv-app/src/FocusButton.tsx', but '--jsx' is not set.
+src/Player.tsx(6,37): error TS6142: Module './FocusButton' was resolved to '$ROOT/tv-app/src/FocusButton.tsx', but '--jsx' is not set.
 src/Player.tsx(18,7): error TS2304: Cannot find name '__DEV__'.
 src/Player.tsx(22,45): error TS7006: Parameter 'instance' implicitly has an 'any' type.
 src/Player.tsx(31,45): error TS7031: Binding element 'currentTime' implicitly has an 'any' type.
@@ -186,7 +188,7 @@ Progress: resolved 1, reused 0, downloaded 0, added 0
 Packages: +119
 ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
 Packages are hard linked from the content-addressable store to the virtual store.
-  Content-addressable store is at: /home/abhi/Projects/the-daily-cartoon/.local/remediation/data/pnpm/store/v11
+  Content-addressable store is at: $ROOT/.local/remediation/data/pnpm/store/v11
   Virtual store is at:             node_modules/.pnpm
 Progress: resolved 119, reused 119, downloaded 0, added 119, done
 
@@ -202,7 +204,7 @@ The integrity of 3994 files was checked, because their timestamps changed since 
 Done in 960ms using pnpm v11.25.0
 exit=0
 
-$ cmp pnpm-lock.yaml /home/abhi/Projects/the-daily-cartoon/scripts/qa/pnpm-lock.yaml
+$ cmp pnpm-lock.yaml $ROOT/scripts/qa/pnpm-lock.yaml
 exit=0
 
 $ node --test --test-isolation=none smoke.test.cjs ../../tv-app/tests/playback.test.mts
@@ -268,7 +270,7 @@ Approved download attempts from tv-app
 $ pnpm install --fetch-retries=0 --reporter=append-only
 [ERR_PNPM_META_FETCH_FAIL] GET https://registry.npmjs.org/pnpm: fetch failed
 [ERR_PNPM_META_FETCH_FAIL] GET https://registry.npmjs.org/@react-native-tvos%2Fconfig-tv: fetch failed
-This error happened while installing a direct dependency of /home/abhi/Projects/the-daily-cartoon/tv-app
+This error happened while installing a direct dependency of $ROOT/tv-app
 exit=1
 $ curl -IsS --connect-timeout 5 https://registry.npmjs.org/expo/58.0.17
 curl: (6) Could not resolve host: registry.npmjs.org

@@ -8,7 +8,7 @@
     "android": { "package": "local.household.tvprobe" },
     "ios": { "bundleIdentifier": "local.household.tvprobe" },
     "plugins": [
-      ["@react-native-tvos/config-tv", { "isTV": true }],
+      ["@react-native-tvos/config-tv", { "isTV": true, "androidTVRequired": true }],
       "expo-video"
     ]
   }

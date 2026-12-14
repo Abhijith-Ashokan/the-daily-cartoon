@@ -18,8 +18,9 @@ def verify_config():
     expo = json.loads((APP / "app.json").read_text())["expo"]
     dependencies = {**package["dependencies"], **package["devDependencies"]}
     expected = {
-        "expo": "58.0.17", "react": "19.3.0", "react-native": "npm:react-native-tvos@0.88.0-0",
+        "expo": "58.1.3", "react": "19.3.0", "react-native": "npm:react-native-tvos@0.88.0-0",
         "expo-video": "58.0.14", "@react-native-tvos/config-tv": "0.1.7",
+        "typescript": "6.0.3", "@types/react": "19.3.3",
     }
     for key, version in expected.items():
         require(dependencies.get(key) == version, f"Review SDK 58 compatibility for {key}")
@@ -29,8 +30,9 @@ def verify_config():
     require(expo["android"]["package"] and expo["ios"]["bundleIdentifier"], "Missing app ID")
     plugins = {p if isinstance(p, str) else p[0]: {} if isinstance(p, str) else p[1]
                for p in expo["plugins"]}
-    require(plugins.get("@react-native-tvos/config-tv", {}).get("isTV") is True,
-            "TV plugin must be explicitly enabled")
+    tv = plugins.get("@react-native-tvos/config-tv", {})
+    require(tv.get("isTV") is True and tv.get("androidTVRequired") is True,
+            "TV plugin and Android TV requirement must be explicitly enabled")
     require("expo-video" in plugins, "Video plugin missing")
     print("PASS source config only: Android + iOS pipelines, TV plugin, video, SDK 58 pins")
     return dependencies
@@ -53,10 +55,17 @@ def verify_android():
     props = (root / "gradle/wrapper/gradle-wrapper.properties").read_text()
     require("gradle-9.4.1-bin.zip" in props, "Review generated Gradle wrapper version")
     manifest = ElementTree.parse(root / "app/src/main/AndroidManifest.xml")
-    name = "{http://schemas.android.com/apk/res/android}name"
-    require(any(c.get(name) == "android.intent.category.LEANBACK_LAUNCHER"
-                for c in manifest.iter("category")), "Missing Leanback launcher")
-    print("PASS Android source manifest launcher and Gradle wrapper. Inspect merged manifest too.")
+    android = "{http://schemas.android.com/apk/res/android}"
+    name = android + "name"
+    features = {f.get(name): f.get(android + "required") for f in manifest.iter("uses-feature")}
+    require(features.get("android.software.leanback") == "true", "Leanback must be required")
+    for feature in ("android.hardware.touchscreen", "android.hardware.faketouch"):
+        require(features.get(feature) == "false", f"{feature} must be optional")
+    require(any(intent.find(f"action[@{name}='android.intent.action.MAIN']") is not None
+                and intent.find(f"category[@{name}='android.intent.category.LEANBACK_LAUNCHER']") is not None
+                for intent in manifest.findall("application/activity/intent-filter")),
+            "Missing Leanback main launcher")
+    print("PASS Android TV source manifest and Gradle wrapper. Inspect merged manifest too.")
 
 
 def verify_tvos():
@@ -66,8 +75,9 @@ def verify_tvos():
     projects = list(root.glob("*.xcodeproj/project.pbxproj"))
     require(len(projects) == 1, "Expected one generated Xcode app project")
     pbx = projects[0].read_text()
-    require("TVOS_DEPLOYMENT_TARGET" in pbx and "appletvos" in pbx,
-            "Check generated tvOS SDK and deployment target")
+    require("TVOS_DEPLOYMENT_TARGET = 16.4;" in pbx and "SDKROOT = appletvos;" in pbx
+            and "TARGETED_DEVICE_FAMILY = 3;" in pbx,
+            "Check generated Apple TV device family, SDK and deployment target")
     print("PASS tvOS Podfile and Xcode target markers only. Build and run separately.")
 
 

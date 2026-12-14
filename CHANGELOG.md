@@ -18,3 +18,11 @@
 
 - Preserved both local commits and the application. Added a single [app verification command](scripts/check-app.sh) for dependency resolution, full TypeScript, Expo and clean frozen installation checks.
 - [Retry log](docs/evidence/resume.txt) confirms the network and device restrictions persisted. The app install stopped at registry access. Full project compilation failed on missing dependencies. The 12 offline tests, lint, isolated type check and synthetic clip decoding passed. Android TV runtime validation remains open.
+
+## v0.0.1 · 2026-12-14 · local validation, awaiting review
+
+- Verified the actual TV dependency lock and clean frozen installation with Expo 58.1.3, TypeScript 6.0.3 and the TV fork. Fixed local Expo cache handling and strengthened generated TV configuration checks.
+- Built and inspected the x86_64 Android debug APK. Tested it on the Android 16 Google TV emulator with synthetic media. Fixed 720p clipping, duplicate media-key toggles, unavailable Replay after end and missing Back focus on errors. Added regression coverage.
+- Verified Apple TV target generation on Linux. Audible output, physical devices, Apple compilation and tvOS runtime remain open. See [validation status](docs/HANDOFF_STATUS.md).
+- Added ignore rules for local settings and build artifacts. Redacted personal paths and the handoff name in the current tree. Preserved previous commits and documented the remaining historical identifiers.
+- Added private GitHub publication as the last v0.0.1 step after acceptance and explicit final approval. No repository creation, tag, push or v0.0.2 work.

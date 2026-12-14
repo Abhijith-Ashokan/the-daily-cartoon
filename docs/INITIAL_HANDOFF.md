@@ -3,9 +3,11 @@
 **Status:** Approved product direction; initial implementation not yet verified  
 **Working name:** The Daily Cartoon (TDC), subject to change  
 **Target release:** v0.1.0 MVP  
-**Local repository:** `/home/abhi/Projects/the-daily-cartoon`  
-**Owner:** Abhijith (Abhi)  
+**Local repository:** `$ROOT`
+**Owner:** [redacted]
 **Handoff date:** 2026-12-14
+
+> The owner name and local checkout path are redacted in this copy. The original remains in local history.
 
 ## 1. Assignment to Codex
 

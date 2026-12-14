@@ -4,7 +4,7 @@ See [handoff status](HANDOFF_STATUS.md) for measured results. Use **pass**, **pa
 
 ## Foundation checks
 
-From the repository root, `./scripts/check.sh` runs media generation and verification, the seven Node transport cases, five simulated component cases, ESLint and strict checking of playback.ts. The independent JS DOM harness transpiles the actual TSX, substitutes React Native and Expo bindings and invokes focus, input and player callbacks. It lacks layout, platform types, a real remote and a decoder. Run the full app check separately with `cd tv-app && pnpm run typecheck`.
+From the repository root, `./scripts/check.sh` runs media generation and verification, the seven Node transport cases, seven simulated component cases, ESLint and strict checking of playback.ts. The independent JS DOM harness transpiles the actual TSX, substitutes React Native and Expo bindings and invokes focus, input and player callbacks. It lacks layout, platform types, a real remote and a decoder. Run the full app check separately with `./scripts/check-app.sh`.
 
 ## Native protocol · repeat on Android TV and tvOS
 
@@ -45,7 +45,7 @@ Use an injectable clock, isolated temporary databases and seeded selection. Do n
 
 Run `python3 scripts/verify_tv.py` to validate declared dependencies, TV plugin settings, native pipeline names and landscape orientation. Flags `--installed`, `--android` and `--tvos` separately require real packages and generated target files. These checks do not compile a native project. Run `./scripts/check-app.sh` as described in [environment](ENVIRONMENT.md#native-runbook) before reporting full TypeScript or app reproducibility. The isolated suite can succeed while the app install fails.
 
-The [14 December log](evidence/remediation.txt) records source checks, the isolated clean QA install and actual blockers. The following Android TV cases all remain **not run**. Use only a dedicated test emulator or approved test device with the synthetic app foregrounded. Never save unrelated screens, raw device identifiers or unfiltered logs.
+The [initial log](evidence/remediation.txt) records the isolated QA install. The [app verification log](evidence/app-check.txt) covers the real dependency graph, focused media key regression and generated targets. See [Android TV results](evidence/android-tv.txt) for the emulator run. Audible output and physical remote tests remain open. The Apple TV protocol still requires a Mac. Use only a dedicated test emulator or approved test device with the synthetic app foregrounded. Never save unrelated screens, raw device identifiers or unfiltered logs.
 
 | Evidence label | Required observation |
 |---|---|
@@ -69,3 +69,11 @@ adb -s "$ANDROID_SERIAL" shell input keyevent KEYCODE_BACK
 ```
 
 Record only probe events from React Native DevTools or the development console. If available, scope logcat to the app PID and filter for the literal probe prefix. No log output is inconclusive. Record expected vs observed positions and focus. Review every screenshot and log before attaching. A command returning zero alone is insufficient to pass any behavior.
+
+## Publication review
+
+After remediation, repeat the review on the exact candidate before requesting acceptance. Record its full commit ID, command results, relevant warnings, untested behavior and residual privacy findings. Use the [publication gate](DEVELOPMENT_PLAN.md#final-v001-gate).
+
+- Inventory paths, modes, unique blobs and commit headers/messages across reachable history with `git rev-list --all`, `git ls-tree -r` and `git cat-file`. Check the proposed tree and untracked files too. Inspect matches locally without printing credentials. Include binary or embedded media, private keys, tokens, credential assignments, personal data and machine paths. Review the synthetic generator and any proposed evidence manually.
+- Verify `git ls-files -ci --exclude-standard` is empty. Check sensitive and generated paths with `git check-ignore -v`. Confirm the example environment file, fixture instructions and both locks are trackable. Review lock integrity entries, direct versions, TV alias and changes since the last frozen install.
+- Review historical identifiers with the owner. Never rewrite commits to remove them without a new owner decision. Keep unrelated local refs and ignored files out of publication.
