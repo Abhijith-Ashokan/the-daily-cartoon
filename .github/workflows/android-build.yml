@@ -1,0 +1,158 @@
+name: Android TV test APK
+
+# Deliberately manual: source CI remains the inexpensive automatic gate.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tdc-android-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-x86-64:
+    name: Standalone x86_64 test APK
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      CI: 'true'
+      EXPO_NO_TELEMETRY: '1'
+      EXPO_NO_DOTENV: '1'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up pinned pnpm and Node
+        uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3
+        with:
+          working-directory: tv-app
+          version: '11.25.0'
+          runtime: node
+          node-version-file: .node-version
+          install: false
+          cache: false
+
+      - name: Verify prerequisites
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(node --version)" = "v$(cat tv-app/.node-version)"
+          test "$(pnpm --version)" = "$(node -p "require('./tv-app/package.json').packageManager.split('@').pop()")"
+          git ls-files --error-unmatch tv-app/pnpm-lock.yaml
+          test -x "${JAVA_HOME_17_X64:?Java 17 is required}/bin/java"
+          printf 'JAVA_HOME=%s\n' "$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+          printf '%s/bin\n' "$JAVA_HOME_17_X64" >> "$GITHUB_PATH"
+          "$JAVA_HOME_17_X64/bin/java" -version
+          mkdir -p .local/expo-home
+
+      - name: Prepare synthetic-media tooling
+        shell: bash
+        run: |
+          if ! command -v ffmpeg >/dev/null || ! ffmpeg -hide_banner -decoders 2>/dev/null | grep -F librsvg; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+          ffmpeg -version
+          ffprobe -version
+          ffmpeg -hide_banner -decoders 2>/dev/null | grep -F librsvg
+          ffmpeg -hide_banner -encoders 2>/dev/null | grep -F libx264
+
+      - name: Verify and provision pinned Android SDK packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          test -n "$sdk" && test -d "$sdk"
+          export ANDROID_HOME="$sdk" ANDROID_SDK_ROOT="$sdk"
+          printf 'ANDROID_HOME=%s\nANDROID_SDK_ROOT=%s\n' "$sdk" "$sdk" >> "$GITHUB_ENV"
+          manager="$(command -v sdkmanager || true)"
+          if [[ -z "$manager" ]]; then
+            manager="$(find "$sdk/cmdline-tools" -path '*/bin/sdkmanager' -type f | sort | tail -n 1)"
+          fi
+          test -x "$manager"
+          packages=(
+            'platform-tools'
+            'platforms;android-37.0'
+            'build-tools;37.0.0'
+            'build-tools;36.0.0'
+            'ndk;27.1.12297006'
+            'cmake;3.30.5'
+            'cmake;3.22.1'
+          )
+          missing=()
+          for package in "${packages[@]}"; do
+            directory="${package//;/\/}"
+            [[ -f "$sdk/$directory/package.xml" ]] || missing+=("$package")
+          done
+          if (( ${#missing[@]} )); then
+            printf 'Missing SDK packages: %s\n' "${missing[@]}"
+            # Use only the hosted image's existing SDK license state.
+            # Do not accept new terms automatically or pipe yes into sdkmanager.
+            "$manager" --sdk_root="$sdk" --install "${missing[@]}" </dev/null
+          fi
+          for package in "${packages[@]}"; do
+            directory="${package//;/\/}"
+            test -f "$sdk/$directory/package.xml"
+          done
+          test -x "$sdk/build-tools/37.0.0/apksigner"
+          test -x "$sdk/build-tools/37.0.0/aapt2"
+          printf '%s/build-tools/37.0.0\n' "$sdk" >> "$GITHUB_PATH"
+
+      - name: Install frozen app dependencies
+        working-directory: tv-app
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm run typecheck
+          python3 ../scripts/verify_tv.py --installed
+
+      - name: Generate fresh Android TV project from reviewed template
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$PWD"
+          template="$root/.local/expo-template-bare-minimum-58.0.39.tgz"
+          test ! -e tv-app/android
+          curl --fail --silent --show-error --location --retry 3 \
+            https://registry.npmjs.org/expo-template-bare-minimum/-/expo-template-bare-minimum-58.0.39.tgz \
+            -o "$template"
+          test "$(openssl dgst -sha512 -binary "$template" | openssl base64 -A)" = 'dwIhfLcSRdSYlsCbxrrIwvilE+CBYaP0zHhuJGqYHZdRZXfx7ksbgVsmVnE+f49MW8OgN5oZfXbyQbIMx2ORBQ=='
+          cd tv-app
+          HOME="$root/.local/expo-home" ./node_modules/.bin/expo prebuild --no-install \
+            --template "$template" --skip-dependency-update react-native,react --platform android
+          python3 ../scripts/verify_tv.py --installed --android
+
+      - name: Build and verify standalone APK
+        run: bash scripts/build-tv.sh
+
+      - name: Verify tracked files and prepare test artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          git diff --exit-code
+          apk="$PWD/tv-app/android/app/build/outputs/apk/release/app-release.apk"
+          output="$RUNNER_TEMP/tdc-apk"
+          mkdir -p "$output"
+          install -m 0644 "$apk" "$output/the-daily-cartoon-x86_64.apk"
+          cd "$output"
+          sha256sum the-daily-cartoon-x86_64.apk > SHA256SUMS
+          sha256sum -c SHA256SUMS
+          printf 'Commit: %s\nABI: x86_64\nPurpose: local emulator sideload testing\nSigning: debug key; not for store publication\nNative runtime test: not performed by this workflow\n' "$GITHUB_SHA" > BUILD_INFO.txt
+
+      - name: Upload private test APK and checksum
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tdc-android-x86_64-${{ github.sha }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/tdc-apk/the-daily-cartoon-x86_64.apk
+            ${{ runner.temp }}/tdc-apk/SHA256SUMS
+            ${{ runner.temp }}/tdc-apk/BUILD_INFO.txt
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+
+# No releases, production signing, device testing, or ARM64 claim.
+# Revisit the template, SDK pins and ABI verifier when the app changes.
