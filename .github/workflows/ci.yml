@@ -1,0 +1,85 @@
+name: TDC CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tdc-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Source and regression checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      CI: 'true'
+      EXPO_NO_TELEMETRY: '1'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up pinned pnpm and Node
+        uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3
+        with:
+          working-directory: tv-app
+          version: '11.25.0'
+          runtime: node
+          node-version-file: .node-version
+          install: false
+          cache: false
+
+      - name: Verify toolchain and tracked locks
+        shell: bash
+        run: |
+          test "$(node --version)" = "v$(cat tv-app/.node-version)"
+          test "$(pnpm --version)" = "$(node -p "require('./tv-app/package.json').packageManager.split('@').pop()")"
+          test "$(pnpm --version)" = "$(node -p "require('./scripts/qa/package.json').packageManager.split('@').pop()")"
+          git ls-files --error-unmatch tv-app/pnpm-lock.yaml scripts/qa/pnpm-lock.yaml
+          python3 --version
+          mkdir -p .local
+
+      - name: Prepare synthetic-media tooling
+        shell: bash
+        run: |
+          if ! command -v ffmpeg >/dev/null || ! ffmpeg -hide_banner -decoders 2>/dev/null | grep -F librsvg; then
+            # This installs tools only in the disposable GitHub-hosted runner.
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+          ffmpeg -version
+          ffprobe -version
+          ffmpeg -hide_banner -decoders 2>/dev/null | grep -F librsvg
+          ffmpeg -hide_banner -encoders 2>/dev/null | grep -F libx264
+
+      - name: Full application checks and frozen-install reproducibility
+        run: bash scripts/check-app.sh
+
+      - name: Install independent QA harness
+        working-directory: scripts/qa
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Synthetic media, regression tests, lint and isolated types
+        run: bash scripts/check.sh
+
+      - name: Verify repository hygiene
+        shell: bash
+        run: |
+          git diff --exit-code
+          ignored=$(git ls-files -ci --exclude-standard)
+          if [[ -n "$ignored" ]]; then
+            printf 'Unexpected tracked ignored files:\n%s\n' "$ignored"
+            exit 1
+          fi
+
+# This workflow verifies source and simulated behavior only.
+# Native Android builds, emulator runs, physical USB, and tvOS are separate gates.
