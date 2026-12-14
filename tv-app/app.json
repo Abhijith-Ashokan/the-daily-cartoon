@@ -1,0 +1,15 @@
+{
+  "expo": {
+    "name": "The Daily Cartoon",
+    "slug": "household-tv-probe",
+    "version": "0.0.1",
+    "platforms": ["android", "ios"],
+    "orientation": "landscape",
+    "android": { "package": "local.household.tvprobe" },
+    "ios": { "bundleIdentifier": "local.household.tvprobe" },
+    "plugins": [
+      ["@react-native-tvos/config-tv", { "isTV": true }],
+      "expo-video"
+    ]
+  }
+}

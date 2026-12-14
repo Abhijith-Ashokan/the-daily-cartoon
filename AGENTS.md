@@ -1,0 +1,11 @@
+# Working on this repository
+
+Before coding, read docs/PRODUCT_SPEC.md, docs/ARCHITECTURE.md, docs/DEVELOPMENT_PLAN.md, docs/TEST_PLAN.md, docs/DECISIONS.md and docs/HANDOFF_STATUS.md. Consult docs/ENVIRONMENT.md for local commands and docs/INITIAL_HANDOFF.md for provenance. Follow later explicit owner decisions. Resolve material changes with the owner before adopting them.
+
+- Stop at the assigned milestone or its documented blockers. v0.0.2 requires review first. Preserve existing work. Inspect Git status and branch before changes. If standard Git discovery fails here, use the existing .local/git as documented. Never initialize another project inside this one.
+- Develop one TV-first TypeScript client for Android TV and Apple TV. Use real remote focus, Back/Menu and readable 16:9 layouts. Keep branding in configuration. Treat client state as untrusted. Only the server can decide eligibility, lineup membership or media access.
+- Preserve every exclusion in PRODUCT_SPEC.md. In particular, never add screen-time accounting or limits, viewing quotas, permanent catalogue access, upcoming previews, ads or engagement prompts. Unlimited replay of today's programmes is required.
+- Use only synthetic media in tests. Do not copy real media, expose private paths, log credentials or commit generated assets, secrets, databases, caches or native builds. Stay local. No sudo, system installs, destructive edits, accounts, remote repositories, uploads, paid builds, pushes or release tags without explicit owner approval.
+- Pin dependencies and commit verified locks. Use isolated Python environments, migrations, injectable clocks and temporary databases. Implement policy through small tests first. Keep debug exceptions out of production. On this laptop run tasks serially and avoid a memory-starved emulator.
+- Run relevant tests, lint and type checks. Document exact results and limitations. A mock, bundle, browser render or successful build cannot establish native TV behavior. Record Android TV and tvOS separately.
+- Update CHANGELOG.md, decisions as needed, test status and HANDOFF_STATUS.md at every milestone. Give exact run commands, unresolved issues and the next gate. Do not invent identity or change global Git settings.

@@ -1,0 +1,10 @@
+#!/bin/sh
+# Run from any directory. Keep CPU and memory use serial on small machines.
+set -eu
+cd "$(dirname "$0")/.."
+python3 scripts/generate_media.py
+node --test --test-isolation=none tv-app/tests/*.test.mts scripts/qa/smoke.test.cjs
+cd tv-app
+../scripts/qa/node_modules/.bin/eslint --config ../scripts/qa/eslint.config.mjs src index.ts tests
+../scripts/qa/node_modules/.bin/tsc --noEmit --strict --target es2022 --module esnext --skipLibCheck src/playback.ts
+echo 'Media, tests, lint and isolated playback type check passed. Native checks are separate.'

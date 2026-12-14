@@ -1,0 +1,7 @@
+# Available in the local offline cache. Applies only to this test harness.
+overrides:
+  '@eslint-community/regexpp': 4.12.3
+  '@eslint/config-array': 0.23.6
+  undici: 8.13.1
+  tldts: 7.6.1
+  tldts-core: 7.6.1

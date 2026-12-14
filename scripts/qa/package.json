@@ -1,0 +1,18 @@
+{
+  "name": "tv-offline-checks",
+  "private": true,
+  "packageManager": "pnpm@11.25.0",
+  "scripts": {
+    "test": "node --test smoke.test.cjs",
+    "typecheck": "tsc --noEmit --strict --target es2022 --module esnext --skipLibCheck ../../tv-app/src/playback.ts",
+    "lint": "cd ../../tv-app && ../scripts/qa/node_modules/.bin/eslint --config ../scripts/qa/eslint.config.mjs src index.ts tests"
+  },
+  "devDependencies": {
+    "eslint": "10.0.1",
+    "jsdom": "31.0.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "typescript": "5.9.3",
+    "typescript-eslint": "8.74.0"
+  }
+}
