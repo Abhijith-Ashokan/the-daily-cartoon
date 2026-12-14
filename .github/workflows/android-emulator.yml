@@ -163,13 +163,76 @@ jobs:
           mkdir -p .local/tv-run
           apk=tv-app/android/app/build/outputs/apk/release/app-release.apk
           test "$(sha256sum "$apk" | cut -d' ' -f1)" = "$TDC_APK_SHA"
-          bash scripts/test-tv.sh --verify
+          # Keep the source-matched harness and APK untouched. Adapt only its
+          # emulator process launch arguments for the headless hosted runner.
+          source scripts/tv-env.sh
+          check_apk "$apk" --embedded-only
+          export HOME="$local_dir/expo-home"
+          emulator -version
+          df -h "$local_dir" "$ANDROID_HOME"
+          python3 - "$apk" <<'PY'
+          import sys
+          from pathlib import Path
+          sys.path.insert(0, "scripts")
+          import tv_device as tv
+
+          original_start = tv.start
+
+          def cloud_start(name, command):
+              if name == "emulator":
+                  command = list(command)
+                  gpu = command.index("-gpu") + 1
+                  if command[gpu] != "auto" or "-no-window" not in command:
+                      raise SystemExit("Unexpected source harness launch arguments")
+                  command[gpu] = "swiftshader"
+                  command.extend(["-noaudio", "-verbose"])
+                  print("Cloud emulator launch:", " ".join(command), flush=True)
+              return original_start(name, command)
+
+          tv.start = cloud_start
+          tv.require(not tv.listening(8081), "Stop Metro before verification.")
+          tv.require(not tv.owned("emulator"), "Unexpected existing emulator.")
+          try:
+              serial = tv.connect(True)
+              tv.launch(serial, Path(sys.argv[1]), True)
+          finally:
+              tv.stop()
+          PY
           test "$(sha256sum "$apk" | cut -d' ' -f1)" = "$TDC_APK_SHA"
           echo 'Verified the exact cloud-built APK.'
 
       - name: Stop managed emulator
         if: always() && steps.playback.outcome != 'skipped'
         run: bash scripts/stop-tv.sh
+
+      - name: Collect startup diagnostics on failure
+        if: failure()
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/tdc-tv-diagnostics"
+          for name in emulator adb; do
+            log=".local/tv-run/$name.log"
+            if [[ -f "$log" ]]; then
+              tail -n 400 "$log" > "$RUNNER_TEMP/tdc-tv-diagnostics/$name.log"
+              echo "=== $name log (last 120 lines) ==="
+              tail -n 120 "$log"
+            fi
+          done
+          {
+            df -h
+            grep '^MemAvailable:' /proc/meminfo
+            ls -l /dev/kvm || true
+          } > "$RUNNER_TEMP/tdc-tv-diagnostics/host.txt"
+
+      - name: Retain failure diagnostics
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tdc-tv-diagnostics-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/tdc-tv-diagnostics/
+          retention-days: 3
+          if-no-files-found: warn
 
       - name: Bind playback evidence to exact APK
         if: steps.playback.outcome == 'success'

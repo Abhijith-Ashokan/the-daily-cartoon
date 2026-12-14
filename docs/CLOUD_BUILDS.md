@@ -82,3 +82,22 @@ feasibility gate, approve a product milestone, provision signing keys,
 create a tag, publish a GitHub Release, or authorize store distribution.
 Those actions require separate owner approval and applicable device/privacy
 validation. Preserve the existing v0.0.1 tag and local archive.
+
+## Cloud emulator startup diagnostics
+
+Attempt 49392704281 successfully downloaded the original APK, verified its
+checksum, passed KVM and memory preflight, installed the API 36 Google TV
+image and created the 720p AVD. The emulator process exited before boot;
+the internal startup log was not retained, so the exact cause is unknown.
+
+The next workflow revision adapts only the launch arguments of the
+source-matched playback harness for headless CI: explicit SwiftShader
+software graphics, no host audio and verbose startup logs. KVM CPU
+acceleration, the exact TV image, offline APK verification, and the
+existing playback assertions remain required. These options are a
+hypothesis to test, not a confirmed root-cause fix. Audio output remains
+outside this test's scope.
+
+Failed runs retain bounded emulator/ADB startup logs and host diagnostics
+for three days. Review the failing step and these logs before another retry.
+Do not enable a paid runner or substitute a phone image.
