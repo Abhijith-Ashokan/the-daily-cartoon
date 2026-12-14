@@ -26,3 +26,10 @@
 - Verified Apple TV target generation on Linux. Audible output, physical devices, Apple compilation and tvOS runtime remain open. See [validation status](docs/HANDOFF_STATUS.md).
 - Added ignore rules for local settings and build artifacts. Redacted personal paths and the handoff name in the current tree. Preserved previous commits and documented the remaining historical identifiers.
 - Added private GitHub publication as the last v0.0.1 step after acceptance and explicit final approval. No repository creation, tag, push or v0.0.2 work.
+
+## v0.0.1 · 2026-12-14 · release candidate, local only
+
+- Produced a self-contained, locally debug-key-signed x86_64 release APK with embedded JavaScript, synthetic clips and artwork. Verified both titles on Google TV with Metro stopped. Archived the APK and checksum outside source control.
+- Added local build, test and stop commands. Verified cold launch, motion, pause, Back, reuse without reinstallation, low-memory refusal and scoped shutdown.
+- Recorded the private GitHub configuration and [privacy review](docs/RELEASE_READINESS.md). All existing commits remain intact. Final acceptance and publication approval are pending.
+- Deferred physical remote operation, audible output, extended stability and tvOS compilation/runtime. No v0.0.2 work.

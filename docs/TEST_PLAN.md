@@ -77,3 +77,15 @@ After remediation, repeat the review on the exact candidate before requesting ac
 - Inventory paths, modes, unique blobs and commit headers/messages across reachable history with `git rev-list --all`, `git ls-tree -r` and `git cat-file`. Check the proposed tree and untracked files too. Inspect matches locally without printing credentials. Include binary or embedded media, private keys, tokens, credential assignments, personal data and machine paths. Review the synthetic generator and any proposed evidence manually.
 - Verify `git ls-files -ci --exclude-standard` is empty. Check sensitive and generated paths with `git check-ignore -v`. Confirm the example environment file, fixture instructions and both locks are trackable. Review lock integrity entries, direct versions, TV alias and changes since the last frozen install.
 - Review historical identifiers with the owner. Never rewrite commits to remove them without a new owner decision. Keep unrelated local refs and ignored files out of publication.
+
+## Standalone v0.0.1 acceptance
+
+Use the [standalone workflow](ENVIRONMENT.md#standalone-android-tv-workflow) with the existing Android 16 Google TV AVD. Keep the two development and standalone results separate.
+
+1. Verify the debug APK lacks the embedded JS and fixture set. Run `./scripts/build-tv.sh` without an emulator. Require a valid APK signature, a non-debuggable Leanback app, the selected ABI, a nonempty bundle and two MP4s and two JPEGs matching the generated synthetic fixtures by SHA-256.
+2. With the development server stopped run `./scripts/test-tv.sh --verify`. Require no listener on 8081, no Metro reverse on that AVD, a matching installed APK digest and a cold activity launch. Target only HouseholdTV720. Check foreground before input and capture.
+3. At 1280×720, confirm initial and restored focus on each tile. Check scene colours and two progressing frames per programme. Press the dedicated Play/Pause key, verify the frame holds, then press Back. The automated comparison excludes the controls and counts RGB channels changing by more than 25 at 160×70 resolution. Require at least 100 during playback and at most 10 while paused. Review the saved screenshots if layout or synthetic artwork changes.
+4. Verify the standalone APK and archive copy with `apksigner verify`, `aapt2 dump badging`, `stat -c %s` and `sha256sum`. Check the ignored archive directory, both lockfiles, privacy findings and current history before approval.
+5. Check that shutdown is idempotent and preserves unrelated ADB and Metro instances. Never stop another project’s server to make a test pass.
+
+**Deferred by the owner** — physical remote operation, audible output, extended stability testing, and tvOS compilation and runtime. Revisit focus, transport and Menu on Apple TV separately. Emulator video motion and Android audio-session state cannot establish audible output.

@@ -65,6 +65,21 @@ The [resumed Codex checks](evidence/resume.txt) reproduced the socket, read-only
 - The owner approved up to the proposed 15–25 GiB planning budget for a project-local JDK, CLI SDK, emulator, TV image, AVD and build caches. Actual sizes depend on SDK, native toolchain and Gradle artifacts. Android Studio plus Emulator has a [16 GB RAM minimum](https://developer.android.com/studio/install). Use CLI tools alone here, one build worker and a separate launch phase. No sudo, system installation, permission changes or blanket license acceptance.
 - A clean QA install initially lacked full registry metadata for regexpp during offline policy checks. Resolving the same QA manifest in a separate empty directory with the cached packages regenerated a byte-identical lock. A second clean frozen install then passed with the policy verification cached. No policy settings or dependency versions were changed. For the recorded runs a local pnpm wrapper invoked the bundled pnpm.cjs through Node so pnpm child commands were available on PATH.
 
+## Standalone Android TV workflow
+
+Run the scripts from this checkout on Linux. For a fresh host, follow the [native runbook](#native-runbook) to provision Node, pnpm, Python, FFmpeg, Java 17, Android SDK 37, native targets and the HouseholdTV720 AVD. The existing laptop already has these in the ignored local tree. The scripts use Bash, flock, ss, Python 3.10+, FFmpeg, the pinned Node runtime and SDK tools. They prefer the project SDK and JDK. They do not install system tools, accept licenses, create AVDs or regenerate reviewed Android projects.
+
+| Command | Behavior |
+|---|---|
+| `./scripts/build-tv.sh` | Check toolchain and pins, generate only the two synthetic fixtures and run the Gradle release task with one worker. Uses existing dependencies or a frozen app install if absent. Runs signature and content checks. |
+| `./scripts/test-tv.sh` | Launch the current standalone APK on the dedicated x86_64 AVD. With no build output, try the checksum-protected local archive. Skip installation when the installed base APK already matches. |
+| `./scripts/test-tv.sh --verify` | Require Metro port 8081 to be free and no Metro reverse on the test device. Launch cold, drive native remote events, verify both moving clips, stable pause and focus restoration. Stop a newly started test emulator on exit. |
+| `./scripts/stop-tv.sh` | Shut down only a managed TV instance after checking its identity. Stop the managed local ADB server only when empty. Leave other servers and emulators alone. |
+
+Use the same host context for startup and shutdown. Test output and managed process markers live in `.local/tv-run/`. The standalone commands use the dedicated ADB server on 5041 and emulator port 5580. The regular ADB server on 5037 is independent. A new launch needs KVM, a 720p TV image and at least 3 GiB available memory. Verification runs headless. For manual launch, use a graphical session. Do not start a build while an emulator is running. The build checks for 2 GiB available and serializes Gradle, Kotlin and JS bundling for this laptop. The first release build can fetch missing release dependencies.
+
+The release task uses the generated application's local debug signing configuration with minification disabled for the low-memory probe. It still produces a non-debuggable APK. Keep keys local. Metro runs only as a bundler during the build. For the Metro-backed development app use the separate debug runbook below. Both variants use the same test package ID, so installing one replaces the other on the dedicated AVD.
+
 ## Native runbook
 
 See the [app log](evidence/app-check.txt) for actual results. npm and SDK downloads now work. ADB, Metro and the emulator have separate device and resource requirements.

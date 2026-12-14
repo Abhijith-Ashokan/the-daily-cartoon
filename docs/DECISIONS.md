@@ -32,3 +32,9 @@ The [product specification](PRODUCT_SPEC.md) records approved behavior. The foll
 - Preserve Replay when Android reports idle after playToEnd. Request fresh Back focus when a loading player changes to an error. Specify both tile dimensions because the native image height otherwise clipped the 720p row.
 - The owner reviewed and accepted the Android SDK license specifically for this local build. No other license or account action was authorized.
 - Prefer a CLI-only 720p TV device with two cores and 1,536 MiB guest RAM, build first and run separately. The 3 GiB available-memory check is a local precaution. Use a physical TV or more capable host if the image cannot run within the budget.
+
+## Release review · 14 December 2026
+
+- The owner provisionally accepted the Android foundation and deferred physical remote operation, audible output, extended stability testing and tvOS compilation/runtime. Keep v0.0.2 on hold.
+- Use the existing x86_64 Google TV target for standalone validation. Package the release variant with embedded synthetic assets, the template's debug key for local sideloading and minification disabled for the low-memory build. No distribution key is created.
+- Keep the binary and checksum in the ignored versioned builds directory. The proposed private GitHub configuration and historical privacy exposure are recorded in [release readiness](RELEASE_READINESS.md). Owner acceptance and explicit publication approval are still required.

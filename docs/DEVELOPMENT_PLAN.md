@@ -2,7 +2,7 @@
 
 | Version | Scope | Gate | Current state |
 |---|---|---|---|
-| v0.0.1 | Foundation and TV feasibility | Native evidence, validation report, owner acceptance and separately approved private publication | Android emulator tested, audio and Apple runtime evidence incomplete, awaiting review |
+| v0.0.1 | Foundation and TV feasibility | Native evidence, validation report, owner acceptance and separately approved private publication | Standalone Android emulator checks passed. Provisional acceptance, pending final review and publication approval. |
 | v0.0.2 | Media server | Scan authorized fixtures, stable metadata, protected streaming, MIME and Range tests including denial cases | Not started |
 | v0.0.3 | Progression | Fake-clock coverage, immutable first completion, cooldown, ordered unlock and restart tests | Not started |
 | v0.0.4 | Scheduler | Atomic persisted lineup, limits, rerun fairness, DST, concurrency and no accumulation | Not started |
@@ -10,7 +10,7 @@
 | v0.0.6 | Parent dashboard | Authenticated setup and policy, history, progression override/reset, device pairing/revocation, status | Not started |
 | v0.1.0 | Integrated MVP | Local install, offline LAN operation, automated suites, native and physical tests on both platforms | Not started |
 
-Review [actual evidence](HANDOFF_STATUS.md) before changing milestones. Finish Android TV runtime evidence and the Apple readiness review before seeking acceptance. Do not mark the shared stack proven until both runtime passes exist.
+Review [actual evidence](HANDOFF_STATUS.md) before changing milestones. See the [release report](RELEASE_READINESS.md) for standalone Android verification and the owner-deferred checks. Do not mark the shared stack proven until both runtime passes exist.
 
 ## Final v0.0.1 gate
 

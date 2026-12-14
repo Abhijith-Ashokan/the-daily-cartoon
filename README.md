@@ -2,11 +2,24 @@
 
 A private TV app for a small daily selection of household videos. Today's programmes can be watched as often as the child likes. The name is provisional.
 
-**v0.0.1 · remediation in progress, not accepted** — one shared Android TV and Apple TV experiment. Two generated scenes, a remote-first home row and an instrumented player. Everything is local. No server, scheduling, accounts or real household media.
+**v0.0.1 · Android foundation provisionally accepted, release awaiting review** — one shared Android TV and Apple TV experiment. Two generated scenes, a remote-first home row and an instrumented player. Everything is local. No server, scheduling, accounts or real household media.
 
 Start with [the handoff status](docs/HANDOFF_STATUS.md) for actual results, [environment](docs/ENVIRONMENT.md) for pins and setup, and [test plan](docs/TEST_PLAN.md) for what still requires a TV.
 
-The app lock, clean frozen install, full TypeScript checks and both generated TV configurations passed. The x86_64 debug APK ran on a 720p Google TV emulator. [Android evidence](docs/evidence/android-tv.txt) covers focus, playback, replay and error recovery. Audible output, physical remotes and tvOS execution remain unverified. [Private publication](docs/DEVELOPMENT_PLAN.md#final-v001-gate) is the last v0.0.1 step and requires acceptance and separate final approval. There is no release tag yet.
+See [release readiness and privacy findings](docs/RELEASE_READINESS.md) before considering private publication. Physical remotes, audible output, extended stability and tvOS compilation and runtime are deferred. Publication requires final acceptance and separate approval.
+
+## Standalone Android TV workflow
+
+On the prepared Linux host, run the following from the repository root. See the [toolchain and AVD setup](docs/ENVIRONMENT.md#standalone-android-tv-workflow) for a new checkout.
+
+```sh
+./scripts/build-tv.sh
+./scripts/test-tv.sh --verify
+```
+
+For manual use, run `./scripts/test-tv.sh` and later `./scripts/stop-tv.sh`. The scripts reuse the dedicated Google TV emulator and matching installed app. No Metro server is needed. The standalone release variant embeds both synthetic clips and uses a debug key for local sideloading. It targets x86_64. Physical ARM TVs need a separate build.
+
+Keep the local APK and checksum under `builds/v0.0.1/android-tv/`. This directory is excluded from Git. The [debug evidence](docs/evidence/android-tv.txt) separately covers playback controls, replay and error handling with Metro.
 
 ## Run the low-memory checks
 

@@ -1,8 +1,27 @@
-# v0.0.1 · TV feasibility remediation · 14 December 2026
+# v0.0.1 · release readiness · 14 December 2026
 
-**Not accepted. Android TV emulator checks are partial.** Stay on v0.0.1. No server work, v0.0.2, release tag, remote, push or external account.
+**Android TV foundation provisionally accepted. Standalone verification passed.** Await final milestone acceptance and separate publication approval. No remote, tag, push or v0.0.2 work.
 
-## Current results
+## Standalone release candidate
+
+Resumed from `677a708` on main. The [release report](RELEASE_READINESS.md) gives the archive checksum, signing details, test results, privacy findings and proposed private repository configuration. The application code and both locks are unchanged. The original debug APK required Metro.
+
+- Built and archived `builds/v0.0.1/android-tv/the-daily-cartoon-v0.0.1-x86_64.apk` and `SHA256SUMS`. The 30,365,150-byte non-debuggable release variant uses a local debug key. It is intended for x86_64 sideloading.
+- Google TV API 36 passed cold launch, both synthetic scenes, motion, pause and Back with Metro stopped. The scripts reused the matching installed APK and AVD, and stopped only managed resources. No test emulator or Metro server was left running.
+- **Deferred by the owner** — physical remote operation, audible output, extended stability and tvOS compilation/runtime. The shared stack still needs native Apple validation.
+
+Run from the root with the [existing project tools](ENVIRONMENT.md#standalone-android-tv-workflow). Rebuild only when needed. The archive is preserved separately.
+
+```sh
+(cd builds/v0.0.1/android-tv && sha256sum -c SHA256SUMS)
+./scripts/build-tv.sh
+./scripts/test-tv.sh --verify
+# For manual operation
+./scripts/test-tv.sh
+./scripts/stop-tv.sh
+```
+
+## Earlier development build results
 
 Resumed from `06acd24` on main. Standard Git discovery works through the owner-restored pointer to .local/git. The project-specific .codex directory is now ignored. No Git recovery or isolated QA reinstall was needed. The [command log](evidence/app-check.txt) records this run. [Earlier QA evidence](evidence/remediation.txt) and the [previous network failure](evidence/resume.txt) are historical.
 
@@ -17,7 +36,7 @@ Resumed from `06acd24` on main. Standard Git discovery works through the owner-r
 | Apple TV generation | Pass | Generated Podfile targets tvOS. Xcode project uses appletvos, device family 3 and deployment target 16.4. Expo and ExpoVideo declare tvOS 16.4. Hermes is configured. |
 | Apple TV build and runtime | Blocked on Linux | No CocoaPods resolution, Xcode compilation, simulator or physical Apple TV run. Verify framework slices, linking, Menu and media behavior on Mac. |
 
-## Reproduce and continue
+## Reproduce the development checks
 
 Run from the root. The [runbook](ENVIRONMENT.md#native-runbook) includes verified template generation, the local toolchain exports, build flags and device commands. Preserve existing native trees, caches and Git metadata.
 
@@ -36,6 +55,6 @@ The current checkout already contains the local toolchain and AVD. Do not recrea
 
 ## Review and publication
 
-The preliminary [audit](evidence/app-check.txt) covered the three preserved commits, working files, ignore rules and both lockfiles. No suspected credentials, third-party media or build artifacts were found in the candidate. **Earlier commits retain the owner name, local username, paths and GitHub noreply identity.** Redactions in the current files do not remove historical disclosures to anyone given repository access. Do not rewrite history.
+The [release audit](RELEASE_READINESS.md#privacy-review) expands the [earlier checks](evidence/app-check.txt) to the proposed release tree and history. No suspected credentials, third-party media or build artifacts were found in the candidate. **Earlier commits retain the owner name, local username, paths and GitHub noreply identity.** Redactions in the current files do not remove historical disclosures to anyone given repository access. Do not rewrite history.
 
 Present the validation report and these limitations for owner review. Complete the [final publication checks](TEST_PLAN.md#publication-review) on the accepted candidate. After acceptance request separate final approval for private repository creation, tagging and push per the [milestone plan](DEVELOPMENT_PLAN.md#final-v001-gate). No GitHub operation has been performed. Do not start v0.0.2.
