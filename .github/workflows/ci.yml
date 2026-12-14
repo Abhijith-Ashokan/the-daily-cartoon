@@ -71,6 +71,9 @@ jobs:
       - name: Synthetic media, regression tests, lint and isolated types
         run: bash scripts/check.sh
 
+      - name: APK verifier architecture regression tests
+        run: python3 scripts/test_verify_apk.py
+
       - name: Verify repository hygiene
         shell: bash
         run: |
