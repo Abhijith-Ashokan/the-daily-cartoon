@@ -1,0 +1,168 @@
+name: Android candidate validation
+
+# Read-only evidence gate. Never publish, tag, sign or build a release here.
+on:
+  workflow_dispatch:
+    inputs:
+      x86_build_run:
+        description: 'Successful x86_64 Android build run ID from main'
+        required: true
+        type: string
+      arm64_build_run:
+        description: 'Successful arm64-v8a Android build run ID from the same commit'
+        required: true
+        type: string
+      playback_run:
+        description: 'Successful Google TV playback run ID for that exact x86_64 APK'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: tdc-candidate-validation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  evidence:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      X86_RUN: ${{ inputs.x86_build_run }}
+      ARM_RUN: ${{ inputs.arm64_build_run }}
+      PLAYBACK_RUN: ${{ inputs.playback_run }}
+    steps:
+      - name: Require successful runs and matching source
+        id: source
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for id in "$X86_RUN" "$ARM_RUN" "$PLAYBACK_RUN"; do
+            [[ "$id" =~ ^[0-9]+$ ]]
+          done
+          [[ "$X86_RUN" != "$ARM_RUN" ]]
+          root="$RUNNER_TEMP/tdc-candidate"
+          mkdir "$root"
+          for entry in "x86:$X86_RUN" "arm:$ARM_RUN" "playback:$PLAYBACK_RUN"; do
+            kind="${entry%%:*}"
+            id="${entry#*:}"
+            workflow=android-build.yml
+            [[ "$kind" != playback ]] || workflow=android-emulator.yml
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id" > "$root/$kind.json"
+            jq -e --arg repo "$GITHUB_REPOSITORY" --arg path ".github/workflows/$workflow" '
+              .repository.full_name == $repo and
+              .head_repository.full_name == $repo and
+              .head_branch == "main" and .path == $path and
+              .event == "workflow_dispatch" and .status == "completed" and
+              .conclusion == "success"
+            ' "$root/$kind.json" >/dev/null
+          done
+          sha="$(jq -er .head_sha "$root/x86.json")"
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]]
+          test "$sha" = "$(jq -er .head_sha "$root/arm.json")"
+          gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$sha&event=push&status=success&per_page=100" > "$root/ci.json"
+          ci="$(jq -er --arg sha "$sha" '[.workflow_runs[] | select(.head_sha == $sha and .head_branch == "main" and .conclusion == "success")][0].id' "$root/ci.json")"
+          [[ "$ci" =~ ^[0-9]+$ ]]
+          printf 'sha=%s\nci_run=%s\n' "$sha" "$ci" >> "$GITHUB_OUTPUT"
+          echo "Matching source $sha, successful source CI $ci"
+
+      - name: Checkout the candidate source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ steps.source.outputs.sha }}
+          persist-credentials: false
+
+      - name: Validate APKs and bound playback evidence
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: ${{ steps.source.outputs.sha }}
+          CI_RUN: ${{ steps.source.outputs.ci_run }}
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/tdc-candidate"
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          test -n "$sdk"
+          export PATH="$sdk/build-tools/37.0.0:$PATH"
+          test -x "$sdk/build-tools/37.0.0/apksigner"
+          test -x "$sdk/build-tools/37.0.0/aapt2"
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+
+          download() {
+            local kind="$1" id="$2" name="$3"
+            mkdir "$root/$kind"
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/artifacts?per_page=100" > "$root/$kind-artifacts.json"
+            jq -e --arg name "$name" '
+              [.artifacts[] | select(.name == $name and .expired == false)] |
+              if length == 1 then .[0] | {id,name,digest,expires_at} else error("Expected one available artifact") end
+            ' "$root/$kind-artifacts.json" > "$root/$kind-artifact.json"
+            gh run download "$id" --repo "$GITHUB_REPOSITORY" --name "$name" --dir "$root/$kind"
+          }
+
+          validate_apk() {
+            local kind="$1" id="$2" abi="$3" attempt name file digest
+            attempt="$(jq -er .run_attempt "$root/$kind.json")"
+            [[ "$attempt" =~ ^[0-9]+$ ]]
+            name="tdc-android-$abi-$SOURCE_SHA-$attempt"
+            file="the-daily-cartoon-$abi.apk"
+            download "$kind" "$id" "$name"
+            grep -Fx "Commit: $SOURCE_SHA" "$root/$kind/BUILD_INFO.txt"
+            grep -Fx "ABI: $abi" "$root/$kind/BUILD_INFO.txt"
+            digest="$(awk -v file="$file" '$2 == file {print $1}' "$root/$kind/SHA256SUMS")"
+            [[ "$digest" =~ ^[0-9a-f]{64}$ ]]
+            test "$digest" = "$(sha256sum "$root/$kind/$file" | cut -d' ' -f1)"
+            apksigner verify "$root/$kind/$file"
+            python3 scripts/verify_apk.py "$root/$kind/$file" --abi "$abi" --embedded-only
+            printf '%s\n' "$digest" > "$root/$kind.sha256"
+          }
+
+          validate_apk x86 "$X86_RUN" x86_64
+          validate_apk arm "$ARM_RUN" arm64-v8a
+          attempt="$(jq -er .run_attempt "$root/playback.json")"
+          [[ "$attempt" =~ ^[0-9]+$ ]]
+          download playback "$PLAYBACK_RUN" "tdc-tv-playback-$X86_RUN-$attempt"
+          proof="$root/playback/PLAYBACK_INFO.json"
+          test -f "$proof"
+          jq -e --arg sha "$SOURCE_SHA" --arg run "$X86_RUN" \
+            --arg artifact "$(jq -er .name "$root/x86-artifact.json")" \
+            --arg digest "$(cat "$root/x86.sha256")" \
+            --arg playback_run "$PLAYBACK_RUN" --arg attempt "$attempt" '
+              .source == $sha and .build_run == $run and
+              .build_artifact == $artifact and .apk_sha256 == $digest and
+              .emulator_run == $playback_run and .emulator_attempt == $attempt and .playback == "pass"
+            ' "$proof" >/dev/null
+          for scene in bay night; do
+            for stage in home play progress paused held back; do
+              test -s "$root/playback/$scene-$stage.png"
+            done
+          done
+          mkdir "$root/report"
+          jq -n --arg source "$SOURCE_SHA" --arg ci_run "$CI_RUN" \
+            --arg x86_run "$X86_RUN" --arg arm_run "$ARM_RUN" --arg playback_run "$PLAYBACK_RUN" \
+            --arg x86_sha256 "$(cat "$root/x86.sha256")" --arg arm_sha256 "$(cat "$root/arm.sha256")" \
+            --slurpfile x86_artifact "$root/x86-artifact.json" \
+            --slurpfile arm_artifact "$root/arm-artifact.json" \
+            --slurpfile playback_artifact "$root/playback-artifact.json" '
+              {status:"cloud-test-candidate-evidence-pass",source:$source,source_ci_run:$ci_run,
+               x86_64:{run:$x86_run,apk_sha256:$x86_sha256,artifact:$x86_artifact[0]},
+               arm64_v8a:{run:$arm_run,apk_sha256:$arm_sha256,artifact:$arm_artifact[0]},
+               playback:{run:$playback_run,artifact:$playback_artifact[0],verified_abi:"x86_64"},
+               limitations:["debug-signed test APKs only","physical ARM64 playback unverified","physical USB and household LAN unverified","tvOS unverified","not milestone acceptance or publication approval"]}
+            ' > "$root/report/CANDIDATE_EVIDENCE.json"
+          cat "$root/report/CANDIDATE_EVIDENCE.json"
+          git diff --exit-code
+
+      - name: Upload small evidence report only
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tdc-candidate-evidence-${{ steps.source.outputs.sha }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/tdc-candidate/report/CANDIDATE_EVIDENCE.json
+          retention-days: 7
+          if-no-files-found: error
+
+# Original APK artifacts retain their own expiry dates. No duplicate APK upload.
+# A green evidence gate is not a store release or owner sign-off.

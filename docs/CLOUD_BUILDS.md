@@ -51,3 +51,34 @@ physical USB/LAN behavior and tvOS are separate gates, not established by
 adding these workflows. The baseline uses only synthetic media and does not
 contain unpublished v0.0.2 implementation. No production signing, public
 release or additional paid infrastructure is authorized.
+
+## Cloud test candidate evidence gate
+
+The manual `android-candidate.yml` workflow accepts three successful run IDs:
+an x86_64 build, an arm64-v8a build from the exact same main commit, and a
+Google TV playback run for that x86_64 artifact. The corresponding push CI
+must also have passed. All referenced artifacts must still be available.
+
+```sh
+gh workflow run android-candidate.yml --ref main \
+  -f x86_build_run=X86_RUN_ID \
+  -f arm64_build_run=ARM64_RUN_ID \
+  -f playback_run=PLAYBACK_RUN_ID
+```
+
+Replace the placeholders with numeric run IDs. Playback evidence must include
+PLAYBACK_INFO.json, introduced by this workflow change, which binds the
+tested source, build attempt artifact and exact APK SHA-256 to the successful
+emulator run and its screenshots. Earlier playback reports without this
+manifest cannot qualify. Do not mix artifacts from different source commits.
+The gate downloads and checks the existing artifacts but neither recompiles
+nor repeats the emulator test. It uploads only a small JSON report with
+checksums, artifact references, expiry dates and outstanding limitations.
+The original APK and playback artifacts retain their own expiry dates.
+
+A successful gate identifies a cloud-tested Android candidate for owner
+review. It does not establish physical TV compatibility, complete the storage
+feasibility gate, approve a product milestone, provision signing keys,
+create a tag, publish a GitHub Release, or authorize store distribution.
+Those actions require separate owner approval and applicable device/privacy
+validation. Preserve the existing v0.0.1 tag and local archive.
