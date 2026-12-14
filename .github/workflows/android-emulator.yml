@@ -1,0 +1,172 @@
+name: Google TV playback validation
+
+# Run only when explicitly requested. Test an existing build rather than recompiling.
+on:
+  workflow_dispatch:
+    inputs:
+      build_run_id:
+        description: 'Successful Android TV test APK workflow run ID (main)'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: tdc-google-tv-validation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  playback:
+    name: Google TV x86_64 offline playback
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Identify successful source build
+        id: source
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD_RUN_ID: ${{ inputs.build_run_id }}
+        run: |
+          set -euo pipefail
+          [[ "$BUILD_RUN_ID" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN_ID" > "$RUNNER_TEMP/tdc-build-run.json"
+          # Accept only successful manual Android builds from this repository's main branch.
+          jq -e --arg repo "$GITHUB_REPOSITORY" '
+            .repository.full_name == $repo and
+            .head_repository.full_name == $repo and
+            .head_branch == "main" and
+            .path == ".github/workflows/android-build.yml" and
+            .event == "workflow_dispatch" and
+            .status == "completed" and .conclusion == "success"
+          ' "$RUNNER_TEMP/tdc-build-run.json" >/dev/null
+          sha="$(jq -er .head_sha "$RUNNER_TEMP/tdc-build-run.json")"
+          attempt="$(jq -er .run_attempt "$RUNNER_TEMP/tdc-build-run.json")"
+          [[ "$sha" =~ ^[0-9a-f]{40}$ && "$attempt" =~ ^[0-9]+$ ]]
+          printf 'sha=%s\nartifact=tdc-android-x86_64-%s-%s\n' "$sha" "$sha" "$attempt" >> "$GITHUB_OUTPUT"
+          echo "Validating build run $BUILD_RUN_ID at $sha (attempt $attempt)"
+
+      - name: Checkout matching source and playback harness
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ steps.source.outputs.sha }}
+          persist-credentials: false
+
+      - name: Download and verify the exact build artifact
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD_RUN_ID: ${{ inputs.build_run_id }}
+          ARTIFACT_NAME: ${{ steps.source.outputs.artifact }}
+          SOURCE_SHA: ${{ steps.source.outputs.sha }}
+        run: |
+          set -euo pipefail
+          folder="$RUNNER_TEMP/tdc-input"
+          mkdir "$folder"
+          gh run download "$BUILD_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "$ARTIFACT_NAME" --dir "$folder"
+          cd "$folder"
+          # Verify only the expected APK, not arbitrary paths from the checksum file.
+          test -f the-daily-cartoon-x86_64.apk
+          test -f BUILD_INFO.txt
+          test -f SHA256SUMS
+          expected="$(awk '$2 == "the-daily-cartoon-x86_64.apk" {print $1}' SHA256SUMS)"
+          [[ "$expected" =~ ^[0-9a-f]{64}$ ]]
+          printf '%s  the-daily-cartoon-x86_64.apk\n' "$expected" | sha256sum -c -
+          grep -Fx "Commit: $SOURCE_SHA" BUILD_INFO.txt
+          grep -Fx 'ABI: x86_64' BUILD_INFO.txt
+          cd "$GITHUB_WORKSPACE"
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          mkdir -p tv-app/android/app/build/outputs/apk/release
+          install -m 0644 "$folder/the-daily-cartoon-x86_64.apk" tv-app/android/app/build/outputs/apk/release/app-release.apk
+          printf 'TDC_APK_SHA=%s\n' "$expected" >> "$GITHUB_ENV"
+
+      - name: Require hardware acceleration on disposable runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -c /dev/kvm
+          # Runner-only device permission; never applied on the owner's laptop.
+          sudo chmod a+rw /dev/kvm
+          test -r /dev/kvm && test -w /dev/kvm
+          awk '/^MemAvailable:/ {exit !($2 >= 3145728)}' /proc/meminfo
+          test -x "${JAVA_HOME_17_X64:?Java 17 is required}/bin/java"
+          printf 'JAVA_HOME=%s\n' "$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+          printf '%s/bin\n' "$JAVA_HOME_17_X64" >> "$GITHUB_PATH"
+          command -v ffmpeg >/dev/null
+          command -v ffprobe >/dev/null
+          ffmpeg -version
+
+      - name: Provision Google TV emulator and exact TV image
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          test -n "$sdk" && test -d "$sdk"
+          export ANDROID_HOME="$sdk" ANDROID_SDK_ROOT="$sdk"
+          export ANDROID_USER_HOME="$PWD/.local/android-user" ANDROID_AVD_HOME="$PWD/.local/avd"
+          mkdir -p "$ANDROID_USER_HOME" "$ANDROID_AVD_HOME" "$PWD/.local/expo-home"
+          printf 'ANDROID_HOME=%s\nANDROID_SDK_ROOT=%s\nANDROID_USER_HOME=%s\nANDROID_AVD_HOME=%s\n' \
+            "$sdk" "$sdk" "$ANDROID_USER_HOME" "$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
+          manager="$(command -v sdkmanager || true)"
+          if [[ -z "$manager" ]]; then
+            manager="$(find "$sdk/cmdline-tools" -path '*/bin/sdkmanager' -type f | sort | tail -n 1)"
+          fi
+          test -x "$manager"
+          avdmanager="$(dirname "$manager")/avdmanager"
+          test -x "$avdmanager"
+          image='system-images;android-36;google-tv;x86_64'
+          packages=('platform-tools' 'emulator' 'build-tools;37.0.0' "$image")
+          missing=()
+          for package in "${packages[@]}"; do
+            directory="${package//;/\/}"
+            [[ -f "$sdk/$directory/package.xml" ]] || missing+=("$package")
+          done
+          if (( ${#missing[@]} )); then
+            # Existing hosted image license state only; no automatic license acceptance.
+            "$manager" --sdk_root="$sdk" --install "${missing[@]}" </dev/null
+          fi
+          for package in "${packages[@]}"; do
+            directory="${package//;/\/}"
+            test -f "$sdk/$directory/package.xml"
+          done
+          "$sdk/emulator/emulator" -accel-check
+          "$avdmanager" list device > "$RUNNER_TEMP/tdc-avd-devices.txt"
+          grep -F 'tv_720p' "$RUNNER_TEMP/tdc-avd-devices.txt"
+          # The answer is for the custom hardware profile prompt, not license terms.
+          printf 'no\n' | "$avdmanager" create avd -n HouseholdTV720 -k "$image" -d tv_720p
+          test -f "$ANDROID_AVD_HOME/HouseholdTV720.avd/config.ini"
+          grep -Fx 'image.sysdir.1=system-images/android-36/google-tv/x86_64/' "$ANDROID_AVD_HOME/HouseholdTV720.avd/config.ini"
+          printf '%s/platform-tools\n%s/emulator\n%s/build-tools/37.0.0\n' "$sdk" "$sdk" "$sdk" >> "$GITHUB_PATH"
+
+      - name: Run existing native playback verification without Metro
+        id: playback
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p .local/tv-run
+          apk=tv-app/android/app/build/outputs/apk/release/app-release.apk
+          test "$(sha256sum "$apk" | cut -d' ' -f1)" = "$TDC_APK_SHA"
+          bash scripts/test-tv.sh --verify
+          test "$(sha256sum "$apk" | cut -d' ' -f1)" = "$TDC_APK_SHA"
+          echo 'Verified the exact cloud-built APK.'
+
+      - name: Stop managed emulator
+        if: always() && steps.playback.outcome != 'skipped'
+        run: bash scripts/stop-tv.sh
+
+      - name: Save synthetic playback evidence
+        if: steps.playback.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tdc-tv-playback-${{ inputs.build_run_id }}-${{ github.run_attempt }}
+          path: |
+            .local/tv-run/bay-*.png
+            .local/tv-run/night-*.png
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 3
+
+# Tests two synthetic scenes, D-pad focus, motion, pause and Back.
+# No claim of audible output, physical remotes, USB compatibility or tvOS.
