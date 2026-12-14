@@ -2,7 +2,7 @@
 
 A private TV app for a small daily selection of household videos. Today's programmes can be watched as often as the child likes. The name is provisional.
 
-**v0.0.1 · partial feasibility** — one shared Android TV and Apple TV experiment. Two generated scenes, a remote-first home row and an instrumented player. Everything is local. No server, scheduling, accounts or real household media.
+**v0.0.1 · remediation in progress, not accepted** — one shared Android TV and Apple TV experiment. Two generated scenes, a remote-first home row and an instrumented player. Everything is local. No server, scheduling, accounts or real household media.
 
 Start with [the handoff status](docs/HANDOFF_STATUS.md) for actual results, [environment](docs/ENVIRONMENT.md) for pins and setup, and [test plan](docs/TEST_PLAN.md) for what still requires a TV.
 
@@ -29,4 +29,4 @@ Navigate with Left/Right and Select. On the player, choose rewind, Play/Pause, f
 - [Agent instructions](AGENTS.md), [original brief](docs/INITIAL_HANDOFF.md), [changes](CHANGELOG.md)
 - [Fixture instructions](test-media/README.md), shared client in `tv-app/`, offline checks in `scripts/qa/`
 
-In this checkout the standard Git metadata path is read-only. From the project root use `GIT_DIR="$PWD/.local/git" git status --short`. Preserve that directory. See the [Git recovery note](docs/ENVIRONMENT.md#local-git).
+In the restricted session the standard Git metadata path is read-only. The initial local commit is on main. From the project root use `GIT_DIR="$PWD/.local/git" git status --short`. Preserve that directory. See the [Git recovery note](docs/ENVIRONMENT.md#local-git).

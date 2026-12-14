@@ -1,77 +1,53 @@
-# v0.0.1 handoff · 14 December 2026
+# v0.0.1 · foundation remediation · 14 December 2026
 
-**Partial · stopped for review.** Foundation files and the shared television probe are present. Local synthetic decoding and 12 automated checks passed. Native dependency installation, full type checking and both TV builds and runtimes remain open. No v0.0.2 implementation, release tag, external publication or system change.
+**Not accepted.** Continue remediation in a session with the required host access. No v0.0.2 work, tag, remote, push, external account, paid build or system installation.
 
-## Changed paths
+## What changed
 
-| Paths | Work |
-|---|---|
-| AGENTS.md, README.md, .gitignore, .env.example, CHANGELOG.md | Agent contract, run instructions, exclusions, public debug flag and changes |
-| docs/INITIAL_HANDOFF.md | Original brief preserved, 219 lines and 23,523 bytes |
-| docs/PRODUCT_SPEC.md, ARCHITECTURE.md, DECISIONS.md, DEVELOPMENT_PLAN.md, ENVIRONMENT.md, TEST_PLAN.md, HANDOFF_STATUS.md | Canonical direction, technical references, candidates and evidence |
-| tv-app/ | Node and Java versions, exact direct dependencies, Expo TV config, shared entry, app, fixture registry, focus button, player, transport and unit tests |
-| scripts/generate_media.py, test-media/README.md | Original scenes, verification and instructions. Generated files ignored inside tv-app/assets/generated/ |
-| scripts/check.sh, scripts/qa/ | Serial checks, isolated lock, lint configuration and mock interaction tests |
-| .local/git, .venv, scripts/qa/node_modules | Local Git metadata and isolated tools only. Ignored. |
+- Initial commit `10d9bafa977ffd11059f7ec78fd9900724a1188d` preserves the 33 foundation files on main, including the original handoff and independent QA lockfile. The owner-supplied GitHub noreply identity was set with repository-local user.name and user.email only. Git integrity and root path verified.
+- Added `scripts/verify_tv.py` to check the declared TV configuration and separately check installed packages or generated native targets when present. Wired the source check into `scripts/check.sh`.
+- Added `scripts/android-tv.sh` for preflight and low-memory launch of an already-created HouseholdTV720 AVD. The preflight failed here. No AVD was created or started.
+- Updated README, environment, decisions, test plan, roadmap and changelog. Preserved all product rules, shared TV code and synthetic media workflow.
 
-No real media was scanned. No backend or administration components were added.
+## Measured results
 
-## Evidence
+[Command output and exit codes](evidence/remediation.txt) were recorded at the initial commit during remediation. Additional setup attempts and recovery steps are summarized below.
 
-| Status | Command or check | Observed result |
+| Check | Result | Evidence |
 |---|---|---|
-| Pass | python3 -m venv .venv, .venv/bin/python -m pip --version | Exit 0, Python 3.14.4 and pip 25.1.1 |
-| Pass | scripts/qa → pnpm install --offline --frozen-lockfile --ignore-scripts | Exit 0. QA dependencies installed from cache. Separate lock from the native app. |
-| Pass | python3 scripts/generate_media.py | Exit 0, both clips verified by FFprobe and fully decoded by FFmpeg with -xerror. Both poster frames inspected. |
-| Pass | Independent FFprobe and FFmpeg frame samples | Both 18.000 s, 432 H.264 frames at 24 fps, 960×540 yuv420p, AAC 48 kHz. Distinct video frame checksums at 1, 6 and 16 s within each clip. |
-| Pass | node --test --test-isolation=none tv-app/tests/*.test.mts scripts/qa/smoke.test.cjs | Exit 0. 12 passed, 0 failed, 0 skipped. Seven transport cases and five React component cases with JSDOM and substituted platform APIs. |
-| Pass | scripts/qa → pnpm run lint and pnpm run typecheck | Both exit 0. ESLint covers TV source, entry and transport tests. Strict tsc covers playback.ts only. |
-| Pass | ./scripts/check.sh | Exit 0. Serial regeneration, full decoding, Node tests, ESLint and isolated TypeScript check. |
-| Partial | Stack compatibility | Expo SDK 58, React 19.3 and RN TV 0.88 match upstream families. Version candidates and sources in [environment](ENVIRONMENT.md). Actual peer graph and native support remain unverified. |
-| Blocked | tv-app → pnpm install --offline --ignore-scripts | Exit 1, ERR_PNPM_NO_OFFLINE_META for @react-native-tvos/config-tv. Expo and RN TV packages also absent from cache. |
-| Blocked | tv-app → pnpm install --lockfile-only --fetch-retries=0 --ignore-scripts | Exit 1, ERR_PNPM_META_FETCH_FAIL. Registry DNS unavailable in shell. No verified tv-app/pnpm-lock.yaml. |
-| Blocked | tv-app → ../scripts/qa/node_modules/.bin/tsc --noEmit | Exit 2, TS6053 missing expo/tsconfig.base, TS2307 missing expo, react, react-native and expo-video. No full semantic type pass. |
-| Blocked | Expo configuration and prebuild | pnpm exec expo config --type public stopped before Expo ran. The bundled pnpm launcher could not spawn the install command on PATH. Native packages unresolved independently. No Metro bundle or prebuild. |
-| Blocked | Optional headless browser | Playwright launch exited 1, browser reported setsockopt operation not permitted. No keyboard, layout or browser video pass. |
-| Not run | Android TV build and runtime | Only ADB platform tools, no SDK platforms, Gradle wrapper, JDK 17, emulator or visible KVM. Low RAM. No Android device validation. |
-| Not run | tvOS compilation | Ubuntu lacks macOS, Xcode and Apple TV SDK. |
-| Not run | tvOS runtime | No Apple TV simulator or device test. A future build alone cannot close this gate. |
+| Git | Partial | Explicit metadata path works, fsck exits 0, no remotes. Ordinary git status exits 128 because .git is a read-only tmpfs mount over a writable ext4 project. No host files were removed. |
+| Source compatibility | Pass at configuration level | SDK 58.0.17 candidate, React 19.3.0, RN TV alias 0.88.0-0, config-tv 0.1.7 with isTV true, expo-video 58.0.14. Source check exits 0. [Version references](ENVIRONMENT.md#pinned-baseline-and-sources). |
+| QA reproducibility | Pass after cache preparation | Initial cold frozen attempt lacked registry metadata for regexpp. Offline resolution in a separate directory reproduced the committed QA lock byte for byte. Fresh frozen install reused all 119 packages, exit 0. No app dependencies supplied by this lock. |
+| Automated checks | Pass | Clean QA tree and project run each passed the same 12 tests with zero skips. Seven transport cases and five simulated React cases. ESLint and strict checking of playback.ts each exited 0. |
+| Media | Pass | Regenerated and fully decoded both 18 s, 960×540 H.264 yuv420p MP4s with AAC 48 kHz. No TV decoder evidence. |
+| Native dependency resolution | Blocked | Approved pnpm install failed with ERR_PNPM_META_FETCH_FAIL, exit 1. Offline install lacked config-tv metadata, exit 1. Store also lacked Expo, the TV fork and expo-video. No tv-app/pnpm-lock.yaml, clean app installation or executable Expo CLI. |
+| Full application tsc | Failed, exit 2 | Missing expo/tsconfig.base, React, React Native and Expo types. Rerun after dependency installation to distinguish any remaining app errors. |
+| Android TV | Blocked | SDK platform-tools only. OpenJDK 25 installed. JDK 17, Android SDK 37 build components, Gradle wrapper, emulator and TV image absent. VT-x and KVM modules visible, /dev/kvm absent. Preflight exit 1 with 2,416 MiB available. |
+| Android behavior | Not run | No APK, launch, D-pad, focus, selection, native player, pause, seek, resume, replay, Back, empty or error-state result. No genuine screenshots or runtime log to attach. [Evidence checklist](TEST_PLAN.md#remediation-checks-and-evidence). |
+| Apple TV | Source only | iOS pipeline declared with TV plugin. Generated Podfile and Xcode target unavailable. No native configuration pass, compilation, simulator launch or hardware test. [Mac setup and risks](ENVIRONMENT.md#apple-tv-readiness). |
 
-The tests verify component callbacks, preferred-focus requests, focus styling, Back cleanup, independent resume, pause, replay, loading and errors. They cannot establish D-pad traversal, native media key semantics, remote focus restoration, audible output, decoding by expo-video, timing accuracy or actual end-event behavior. No synthetic results are counted as native evidence.
+## Blocking conditions and approvals
+
+Both IPv4 and IPv6 socket creation returned EPERM. The request to allow an npm registry HEAD check was automatically rejected because this execution profile disables sandbox escalation. Subsequent ordinary npm, Google SDK and Adoptium requests failed. User approval for project-local downloads, build and TV emulator has been given. A new execution context with the appropriate access is required, not a repeat of that approval. No permission or system changes were authorized. Preserve interactive license review.
+
+The owner plans a private repository named the-daily-cartoon. Request explicit approval before creating a remote or pushing.
 
 ## Reproduce from this laptop
 
 ```sh
 cd /home/abhi/Projects/the-daily-cartoon
-export PATH="$HOME/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/bin:$PATH"
+export PATH="$HOME/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/bin:$PWD/.local/bin:$PATH"
 ./scripts/check.sh
-GIT_DIR="$PWD/.local/git" git status --short
+./scripts/android-tv.sh --check
+git --git-dir=.local/git status --short --branch
+git --git-dir=.local/git log -2 --oneline
+git --git-dir=.local/git fsck --full
+git --git-dir=.local/git remote -v
 ```
 
-See the [native runbook](ENVIRONMENT.md#native-runbook) for exact dependency, build and launch commands and the [TV protocol](TEST_PLAN.md) for runtime evidence.
+## Next actions within v0.0.1
 
-## Git state
-
-Plain `git status --short` returned 128. The standard .git location is read-only and `git init -b main` could not write hooks. Separate local metadata now points to the requested root. `GIT_DIR="$PWD/.local/git" git status --short --branch` returned 0:
-
-```text
-## No commits yet on main
-?? .env.example
-?? .gitignore
-?? AGENTS.md
-?? CHANGELOG.md
-?? README.md
-?? docs/
-?? scripts/
-?? test-media/
-?? tv-app/
-```
-
-No remote. No initial commit because `git var GIT_AUTHOR_IDENT` returned 128 with unknown identity. No credentials or identity were inferred. Use the [Git note](ENVIRONMENT.md#local-git) before restoring normal Git discovery on a writable host. Never reinitialize over this work.
-
-## Review and next gate
-
-1. Decide whether to proceed to **v0.0.2 media server** with both TV validations explicitly outstanding. Its gate is stable fixture indexing plus protected streaming and Range tests. No scheduler, dashboard or production client yet.
-2. On a registry-enabled environment, resolve the app graph, review the alias and peers, retain the generated lock, check full TypeScript, prebuild and inspect both native targets. A JDK or SDK system install requires separate owner approval. Prefer a physical Android TV if possible. Use an Apple environment for tvOS.
-3. For an initial local commit, supply or configure a repository-local Git author name and email and reconcile the standard metadata path. No remote is needed.
-4. Keep [policy questions](DECISIONS.md) provisional until their milestones. Timezone, cooldown, counts, coverage and active-session behavior are not prerequisites for starting the media server.
+1. Inspect the host's actual .git path and restore normal discovery without replacing existing metadata. See [Git recovery](ENVIRONMENT.md#local-git).
+2. In a network-enabled development session resolve and inspect the app graph, create and commit its actual lock, verify a clean frozen installation, full type check and native target generation. Follow the [runbook](ENVIRONMENT.md#native-runbook).
+3. Verify host KVM and memory, provision Android build tools and the TV target, then run the native protocol and capture genuine screenshots and logs. A suitable physical TV is an alternative if the emulator cannot fit.
+4. Keep tvOS generated configuration, build and runtime findings separate. Return for review. The media server milestone stays on hold.

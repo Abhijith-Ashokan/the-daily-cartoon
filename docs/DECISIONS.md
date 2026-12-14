@@ -19,3 +19,12 @@ The [product specification](PRODUCT_SPEC.md) records approved behavior. The foll
 - Keep a separate pinned QA package to run without native dependencies. Its React DOM renderer and stubbed platform modules can expose state bugs but cannot validate the native focus engine, layout or decoder.
 - The display name lives in app.json and tile artwork references in fixtures.ts. Launcher artwork is deferred. The namespace local.household.tvprobe is provisional. No trademark or distribution claim.
 - Git uses a separate metadata path because the standard path is mounted read-only here. This is a local workaround, not a repository convention for future machines.
+
+## Remediation review · 14 December 2026
+
+- The owner withheld v0.0.1 acceptance. Keep work on this milestone until the native evidence has been reviewed. Do not start v0.0.2.
+- Preserve the single main history under .local/git. A read-only sandbox mount at .git prevents conventional discovery in this session. Use a standard Git pointer only after checking the actual host path. Never clean the metadata with a recursive removal of .local or ignored files. Keep the approved author local to this repository.
+- Future private GitHub name reserved in planning only, `the-daily-cartoon`. Obtain explicit approval before remote creation or push. No remote action is authorized by the local commit.
+- Owner approved project-local dependency and build-tool downloads, Android build and emulator under the described resource limits. Execution still requires a network-enabled session, usable KVM for the AVD and license review. No system or permission changes, paid services or account setup authorized.
+- Retain the current direct pins until registry and installed-peer checks are possible. Keep the independently reproducible QA graph separate. A missing app lock must remain visible.
+- Prefer a CLI-only 720p TV device with two cores and 1,536 MiB guest RAM, build first and run separately. The 3 GiB available-memory check is a local precaution. Use a physical TV or more capable host if the image cannot run within the budget.

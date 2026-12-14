@@ -1,0 +1,285 @@
+$ findmnt -T .git -o TARGET,SOURCE,FSTYPE,VFS-OPTIONS
+TARGET                                     SOURCE FSTYPE VFS-OPTIONS
+/home/abhi/Projects/the-daily-cartoon/.git tmpfs  tmpfs  ro,nosuid,nodev,relatime
+exit=0
+
+$ findmnt -T . -o TARGET,SOURCE,FSTYPE,VFS-OPTIONS
+TARGET                                SOURCE                                           FSTYPE VFS-OPTIONS
+/home/abhi/Projects/the-daily-cartoon /dev/sda2[/home/abhi/Projects/the-daily-cartoon] ext4   rw,nosuid,nodev,relatime
+exit=0
+
+$ git status --short --branch
+fatal: not a git repository (or any of the parent directories): .git
+exit=128
+
+$ git --git-dir=.local/git rev-parse --show-toplevel
+/home/abhi/Projects/the-daily-cartoon
+exit=0
+
+$ git --git-dir=.local/git rev-parse --verify HEAD
+10d9bafa977ffd11059f7ec78fd9900724a1188d
+exit=0
+
+$ git --git-dir=.local/git fsck --full
+exit=0
+
+$ git --git-dir=.local/git remote -v
+exit=0
+
+$ python3 -c import socket
+for family in (socket.AF_INET,socket.AF_INET6):
+ try:
+  with socket.socket(family): print(family.name, "allowed")
+ except OSError as e: print(family.name, e)
+AF_INET [Errno 1] Operation not permitted
+AF_INET6 [Errno 1] Operation not permitted
+exit=0
+
+$ getent ahosts registry.npmjs.org
+exit=2
+
+$ free -h
+               total        used        free      shared  buff/cache   available
+Mem:           7.1Gi       4.7Gi       687Mi       688Mi       2.9Gi       2.4Gi
+Swap:          4.0Gi       3.2Gi       785Mi
+exit=0
+
+$ df -h .
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/sda2       228G  126G   90G  59% /home/abhi/Projects/the-daily-cartoon
+exit=0
+
+$ grep -E ^kvm /proc/modules
+kvm_intel 552960 0 - Live 0x0000000000000000
+kvm 1536000 1 kvm_intel, Live 0x0000000000000000
+exit=0
+
+$ cat /sys/class/misc/kvm/dev
+10:232
+exit=0
+
+$ ls -l /dev/kvm
+ls: cannot access '/dev/kvm': No such file or directory
+exit=2
+
+$ getent group kvm
+kvm:x:993:libvirt-qemu
+exit=0
+
+$ id -G
+1000 65534 65534 65534 65534 65534 65534 65534 65534 65534
+exit=0
+
+$ adb version
+Android Debug Bridge version 1.0.41
+Version 34.0.5-debian
+Installed as /usr/lib/android-sdk/platform-tools/adb
+Running on Linux 7.0.0-48-generic (x86_64)
+exit=0
+
+$ java -version
+openjdk version "25.0.5.1" 2026-11-17
+OpenJDK Runtime Environment (build 25.0.5.1+2-1-26.04.1-Ubuntu)
+OpenJDK 64-Bit Server VM (build 25.0.5.1+2-1-26.04.1-Ubuntu, mixed mode, sharing)
+exit=0
+
+$ ./scripts/android-tv.sh --check
+KVM device unavailable or inaccessible to this user.
+Android emulator executable missing.
+Host memory available: 2416 MiB
+Low headroom. Close heavy apps or use a physical TV.
+exit=1
+
+$ node -v
+v24.24.0
+exit=0
+
+$ pnpm --version
+11.25.0
+exit=0
+
+$ python3 scripts/verify_tv.py --installed
+PASS source config only: Android + iOS pipelines, TV plugin, video, SDK 58 pins
+TV verification incomplete: Missing tv-app/pnpm-lock.yaml
+exit=1
+
+$ python3 scripts/verify_tv.py --android
+PASS source config only: Android + iOS pipelines, TV plugin, video, SDK 58 pins
+TV verification incomplete: [Errno 2] No such file or directory: '/home/abhi/Projects/the-daily-cartoon/tv-app/android/gradle/wrapper/gradle-wrapper.properties'
+exit=1
+
+$ python3 scripts/verify_tv.py --tvos
+PASS source config only: Android + iOS pipelines, TV plugin, video, SDK 58 pins
+TV verification incomplete: [Errno 2] No such file or directory: '/home/abhi/Projects/the-daily-cartoon/tv-app/ios/Podfile'
+exit=1
+Working directory tv-app
+
+$ pnpm install --offline --ignore-scripts --reporter=append-only
+[ERR_PNPM_NO_OFFLINE_META] Failed to resolve @react-native-tvos/config-tv@0.1.7 in package mirror /home/abhi/Projects/the-daily-cartoon/.local/remediation/cache/pnpm/v11/metadata/registry.npmjs.org/@react-native-tvos/config-tv.jsonl
+
+This error happened while installing a direct dependency of /home/abhi/Projects/the-daily-cartoon/tv-app
+Progress: resolved 1, reused 0, downloaded 0, added 0
+exit=1
+
+$ ../scripts/qa/node_modules/.bin/tsc --noEmit --pretty false
+index.ts(1,39): error TS2307: Cannot find module 'expo' or its corresponding type declarations.
+index.ts(2,17): error TS6142: Module './src/App' was resolved to '/home/abhi/Projects/the-daily-cartoon/tv-app/src/App.tsx', but '--jsx' is not set.
+src/App.tsx(1,26): error TS2307: Cannot find module 'react' or its corresponding type declarations.
+src/App.tsx(2,66): error TS2307: Cannot find module 'react-native' or its corresponding type declarations.
+src/App.tsx(5,37): error TS6142: Module './FocusButton' was resolved to '/home/abhi/Projects/the-daily-cartoon/tv-app/src/FocusButton.tsx', but '--jsx' is not set.
+src/App.tsx(6,24): error TS6142: Module './Player' was resolved to '/home/abhi/Projects/the-daily-cartoon/tv-app/src/Player.tsx', but '--jsx' is not set.
+src/App.tsx(16,12): error TS17004: Cannot use JSX unless the '--jsx' flag is provided.
+src/App.tsx(21,7): error TS17004: Cannot use JSX unless the '--jsx' flag is provided.
+src/App.tsx(26,24): error TS7006: Parameter 'previous' implicitly has an 'any' type.
+src/App.tsx(35,5): error TS17004: Cannot use JSX unless the '--jsx' flag is provided.
+src/App.tsx(36,7): error TS17004: Cannot use JSX unless the '--jsx' flag is provided.
+src/App.tsx(37,9): error TS17004: Cannot use JSX unless the '--jsx' flag is provided.
+src/App.tsx(41,11): error TS17004: Cannot use JSX unless the '--jsx' flag is provided.
+src/App.tsx(43,11): error TS17004: Cannot use JSX unless the '--jsx' flag is provided.
+src/App.tsx(45,15): error TS17004: Cannot use JSX unless the '--jsx' flag is provided.
+src/App.tsx(45,28): error TS2322: Type '{ key: string; label: string; preferred: boolean; unit: number; onPress: () => any; }' is not assignable to type 'Props'.
+  Property 'key' does not exist on type 'Props'.
+src/App.tsx(47,17): error TS17004: Cannot use JSX unless the '--jsx' flag is provided.
+src/FocusButton.tsx(1,42): error TS2307: Cannot find module 'react' or its corresponding type declarations.
+src/FocusButton.tsx(2,33): error TS2307: Cannot find module 'react-native' or its corresponding type declarations.
+src/FocusButton.tsx(22,5): error TS17004: Cannot use JSX unless the '--jsx' flag is provided.
+src/FocusButton.tsx(39,7): error TS17004: Cannot use JSX unless the '--jsx' flag is provided.
+src/Player.tsx(1,58): error TS2307: Cannot find module 'react' or its corresponding type declarations.
+src/Player.tsx(2,60): error TS2307: Cannot find module 'react-native' or its corresponding type declarations.
+src/Player.tsx(3,44): error TS2307: Cannot find module 'expo' or its corresponding type declarations.
+src/Player.tsx(4,43): error TS2307: Cannot find module 'expo-video' or its corresponding type declarations.
+src/Player.tsx(6,37): error TS6142: Module './FocusButton' was resolved to '/home/abhi/Projects/the-daily-cartoon/tv-app/src/FocusButton.tsx', but '--jsx' is not set.
+src/Player.tsx(18,7): error TS2304: Cannot find name '__DEV__'.
+src/Player.tsx(22,45): error TS7006: Parameter 'instance' implicitly has an 'any' type.
+src/Player.tsx(31,45): error TS7031: Binding element 'currentTime' implicitly has an 'any' type.
+src/Player.tsx(62,21): error TS7006: Parameter 'event' implicitly has an 'any' type.
+src/Player.tsx(73,5): error TS17004: Cannot use JSX unless the '--jsx' flag is provided.
+src/Player.tsx(74,7): error TS17004: Cannot use JSX unless the '--jsx' flag is provided.
+src/Player.tsx(76,7): error TS17004: Cannot use JSX unless the '--jsx' flag is provided.
+src/Player.tsx(81,11): error TS17004: Cannot use JSX unless the '--jsx' flag is provided.
+src/Player.tsx(82,13): error TS17004: Cannot use JSX unless the '--jsx' flag is provided.
+src/Player.tsx(83,13): error TS17004: Cannot use JSX unless the '--jsx' flag is provided.
+src/Player.tsx(85,13): error TS17004: Cannot use JSX unless the '--jsx' flag is provided.
+src/Player.tsx(86,13): error TS17004: Cannot use JSX unless the '--jsx' flag is provided.
+src/Player.tsx(93,11): error TS17004: Cannot use JSX unless the '--jsx' flag is provided.
+src/Player.tsx(97,9): error TS17004: Cannot use JSX unless the '--jsx' flag is provided.
+src/fixtures.ts(14,14): error TS2580: Cannot find name 'require'. Do you need to install type definitions for node? Try `npm i --save-dev @types/node`.
+src/fixtures.ts(15,12): error TS2580: Cannot find name 'require'. Do you need to install type definitions for node? Try `npm i --save-dev @types/node`.
+src/fixtures.ts(20,14): error TS2580: Cannot find name 'require'. Do you need to install type definitions for node? Try `npm i --save-dev @types/node`.
+src/fixtures.ts(21,12): error TS2580: Cannot find name 'require'. Do you need to install type definitions for node? Try `npm i --save-dev @types/node`.
+src/playback.ts(11,17): error TS2550: Property 'isFinite' does not exist on type 'NumberConstructor'. Do you need to change your target library? Try changing the 'lib' compiler option to 'es2015' or later.
+src/playback.ts(11,46): error TS2550: Property 'isFinite' does not exist on type 'NumberConstructor'. Do you need to change your target library? Try changing the 'lib' compiler option to 'es2015' or later.
+src/playback.ts(27,15): error TS2550: Property 'isFinite' does not exist on type 'NumberConstructor'. Do you need to change your target library? Try changing the 'lib' compiler option to 'es2015' or later.
+src/playback.ts(28,15): error TS2550: Property 'isFinite' does not exist on type 'NumberConstructor'. Do you need to change your target library? Try changing the 'lib' compiler option to 'es2015' or later.
+src/playback.ts(28,55): error TS2550: Property 'isFinite' does not exist on type 'NumberConstructor'. Do you need to change your target library? Try changing the 'lib' compiler option to 'es2015' or later.
+tsconfig.json(2,14): error TS6053: File 'expo/tsconfig.base' not found.
+exit=2
+QA clean install in isolated scratch directories using a temporary copy of the pre-existing package store
+
+$ test ! -e node_modules
+exit=0
+
+$ pnpm install --offline --ignore-scripts --frozen-lockfile --reporter=append-only
+✓ Lockfile passes supply-chain policies (verified 1m ago)
+Lockfile is up to date, resolution step is skipped
+Progress: resolved 1, reused 0, downloaded 0, added 0
+Packages: +119
+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+Packages are hard linked from the content-addressable store to the virtual store.
+  Content-addressable store is at: /home/abhi/Projects/the-daily-cartoon/.local/remediation/data/pnpm/store/v11
+  Virtual store is at:             node_modules/.pnpm
+Progress: resolved 119, reused 119, downloaded 0, added 119, done
+
+devDependencies:
++ eslint 10.0.1
++ jsdom 31.0.1
++ react 19.3.1
++ react-dom 19.3.1
++ typescript 5.9.3
++ typescript-eslint 8.74.0
+
+The integrity of 3994 files was checked, because their timestamps changed since the store recorded them. A backup tool, an antivirus scan, or a copied store can cause this.
+Done in 960ms using pnpm v11.25.0
+exit=0
+
+$ cmp pnpm-lock.yaml /home/abhi/Projects/the-daily-cartoon/scripts/qa/pnpm-lock.yaml
+exit=0
+
+$ node --test --test-isolation=none smoke.test.cjs ../../tv-app/tests/playback.test.mts
+✔ invalid, ended and out-of-range resume positions restart at zero (0.87417ms)
+✔ start, pause and continue preserve the playhead (0.284229ms)
+✔ seeking while paused clamps both ends without starting playback (0.208941ms)
+✔ unknown duration and invalid deltas do not corrupt position (0.157349ms)
+✔ Back pauses and a new player can resume, including after seek (0.183123ms)
+✔ Back during loading preserves an earlier resume point (0.140017ms)
+✔ end permits unlimited replays and leaves no stale resume mark (0.185845ms)
+✔ mock home, focus styling, select, media key, seek, Back and separate resume points (198.071119ms)
+✔ mock end event allows immediate replay and restart (41.767065ms)
+✔ mock playback error is distinct from empty and permits exit (35.634304ms)
+✔ empty configuration renders no programmes or controls (21.706524ms)
+✔ mock readiness starts once, buffering never restarts a paused video (32.164965ms)
+ℹ tests 12
+ℹ suites 0
+ℹ pass 12
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1035.301475
+exit=0
+
+$ pnpm run lint
+$ cd ../../tv-app && ../scripts/qa/node_modules/.bin/eslint --config ../scripts/qa/eslint.config.mjs src index.ts tests
+exit=0
+
+$ pnpm run typecheck
+$ tsc --noEmit --strict --target es2022 --module esnext --skipLibCheck ../../tv-app/src/playback.ts
+exit=0
+Project root
+
+$ ./scripts/check.sh
+PASS source config only: Android + iOS pipelines, TV plugin, video, SDK 58 pins
+bay.mp4: H.264 960x540 yuv420p + AAC 48 kHz, 18s, full decode OK
+night.mp4: H.264 960x540 yuv420p + AAC 48 kHz, 18s, full decode OK
+✔ mock home, focus styling, select, media key, seek, Back and separate resume points (258.600673ms)
+✔ mock end event allows immediate replay and restart (56.758078ms)
+✔ mock playback error is distinct from empty and permits exit (47.610552ms)
+✔ empty configuration renders no programmes or controls (27.651509ms)
+✔ mock readiness starts once, buffering never restarts a paused video (48.125648ms)
+✔ invalid, ended and out-of-range resume positions restart at zero (0.202895ms)
+✔ start, pause and continue preserve the playhead (0.174921ms)
+✔ seeking while paused clamps both ends without starting playback (0.126155ms)
+✔ unknown duration and invalid deltas do not corrupt position (0.114981ms)
+✔ Back pauses and a new player can resume, including after seek (0.176038ms)
+✔ Back during loading preserves an earlier resume point (0.071953ms)
+✔ end permits unlimited replays and leaves no stale resume mark (0.101993ms)
+ℹ tests 12
+ℹ suites 0
+ℹ pass 12
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1218.51467
+Media, tests, lint and isolated playback type check passed. Native checks are separate.
+exit=0
+
+Approved download attempts from tv-app
+$ pnpm install --fetch-retries=0 --reporter=append-only
+[ERR_PNPM_META_FETCH_FAIL] GET https://registry.npmjs.org/pnpm: fetch failed
+[ERR_PNPM_META_FETCH_FAIL] GET https://registry.npmjs.org/@react-native-tvos%2Fconfig-tv: fetch failed
+This error happened while installing a direct dependency of /home/abhi/Projects/the-daily-cartoon/tv-app
+exit=1
+$ curl -IsS --connect-timeout 5 https://registry.npmjs.org/expo/58.0.17
+curl: (6) Could not resolve host: registry.npmjs.org
+exit=6
+$ curl -IsS --connect-timeout 5 https://dl.google.com/android/repository/repository2-3.xml
+curl: (6) Could not resolve host: dl.google.com
+exit=6
+$ curl -IsS --connect-timeout 5 https://api.adoptium.net/v3/info/available_releases
+curl: (6) Could not resolve host: api.adoptium.net
+exit=6
+$ pnpm --config.verify-deps-before-run=false exec expo config --type public
+undefined
+[ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL] Command "expo" not found
+exit=1

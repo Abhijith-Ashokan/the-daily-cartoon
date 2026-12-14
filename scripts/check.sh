@@ -2,6 +2,7 @@
 # Run from any directory. Keep CPU and memory use serial on small machines.
 set -eu
 cd "$(dirname "$0")/.."
+python3 scripts/verify_tv.py
 python3 scripts/generate_media.py
 node --test --test-isolation=none tv-app/tests/*.test.mts scripts/qa/smoke.test.cjs
 cd tv-app

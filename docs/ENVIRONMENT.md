@@ -1,6 +1,6 @@
 # Development environment · 14 December 2026
 
-## Observed in the project shell
+## Initial observations in the project shell
 
 | Check | Observation |
 |---|---|
@@ -22,7 +22,7 @@ Run one job at a time. Use one Metro worker and one Gradle worker, no persistent
 
 ## Local Git
 
-The session mounts .git read-only. Plain `git init -b main` could not create hooks. The project root is the **only working tree**. A separate metadata directory was initialized on main and configured with core.bare=false and core.worktree=../.. under .local/git. No remote, global configuration change, staged content or commit.
+Remediation confirmed with `findmnt -T .git` that .git is a read-only tmpfs mount. The parent checkout is writable ext4. The sandbox restricts this path independently of ownership, so chmod and chown cannot solve the mount restriction. Do not remove the mount or change permissions here. Plain `git init -b main` could not create hooks. The project root is the **only working tree**. A separate metadata directory was initialized on main and configured with core.bare=false and core.worktree=../.. under .local/git. Initial commit `10d9baf` uses the owner-supplied GitHub noreply identity, configured with `git --git-dir=.local/git config --local` for user.name and user.email. No remote or global changes. The owner requires separate approval before creating a private GitHub repository or pushing.
 
 ```sh
 cd /home/abhi/Projects/the-daily-cartoon
@@ -37,11 +37,11 @@ Preserve .local/git. On an unrestricted host first inspect `ls -ld .git` and `gi
 test -f .local/git/HEAD && test ! -e .git && test ! -L .git && (set -C; printf 'gitdir: .local/git\n' > .git)
 ```
 
-Never overwrite an existing .git. Verify root, branch and status again. Configure a repository-only identity with the owner's chosen name and email before an initial commit. Avoid global identity changes.
+Never overwrite an existing .git. Verify root, branch and status again. Confirm the root commit with `git rev-list --max-parents=0 HEAD` and run `git fsck --full`. The repository-local identity is already configured. Never delete .local/git when cleaning caches.
 
 ## Pinned baseline and sources
 
-These are integration candidates. Only the QA tree was installed. Dates reflect documentation reviewed on 14 December 2026.
+Rechecked on 14 December 2026. Expo's table verifies the SDK family and React version. The TV fork and plugin releases verify the specified tags, and Expo Video falls in the documented range. Expo patch 58.0.17 remains a candidate pending registry resolution. Only the QA tree was installed. Source checks cannot verify transitive dependencies or native builds.
 
 | Choice | Reason and source |
 |---|---|
@@ -71,43 +71,124 @@ node "$RUNTIME/node_modules/pnpm/bin/pnpm.cjs" --version
 
 For a clean checkout with a populated writable pnpm cache, run `(cd scripts/qa && pnpm install --offline --frozen-lockfile --ignore-scripts)` before checking. Omit --offline if the pinned packages must be fetched. This session used a temporary project-local copy of the pre-existing pnpm cache because the default SQLite store was read-only. Only the QA installation needs this cache. QA is never linked to the native package.
 
+## Remediation findings
+
+- A Python socket creation check returned EPERM for both IPv4 and IPv6. No registry or proxy override was set in the shell environment. DNS lookup failed for npm, Google Android downloads and Adoptium. Automatic approval review rejected the escalated registry HEAD request because sandbox escalation is disabled. User consent for project-local downloads, build and emulator was obtained separately. This consent does not change the execution profile. Do not use a proxy or alternate process to evade it.
+- 90–91 GiB free disk, 7.1 GiB usable RAM, 2.4 GiB available and 3.2 GiB swap in use during recorded checks. VT-x and kvm_intel/kvm modules are present. The kernel advertises 10:232 through sysfs but /dev/kvm is absent. Group 993 is kvm and is absent from the sandbox group list. This does not establish host group or ACL access. On the host check `id -G`, `ls -l /dev/kvm`, `test -r /dev/kvm && test -w /dev/kvm` and `emulator -accel-check`. If access fails, diagnose host ACLs and request separate permission before changing groups.
+- The owner approved up to the proposed 15–25 GiB planning budget for a project-local JDK, CLI SDK, emulator, TV image, AVD and build caches. Actual sizes depend on SDK, native toolchain and Gradle artifacts. Android Studio plus Emulator has a [16 GB RAM minimum](https://developer.android.com/studio/install). Use CLI tools alone here, one build worker and a separate launch phase. No sudo, system installation, permission changes or blanket license acceptance.
+- A clean QA install initially lacked full registry metadata for regexpp during offline policy checks. Resolving the same QA manifest in a separate empty directory with the cached packages regenerated a byte-identical lock. A second clean frozen install then passed with the policy verification cached. No policy settings or dependency versions were changed. For the recorded runs a local pnpm wrapper invoked the bundled pnpm.cjs through Node so pnpm child commands were available on PATH.
+
 ## Native runbook
 
-**Pending prerequisites** — allow access to the npm registry and native dependency repositories in a suitable development environment. Use the pinned Node and pnpm locally. If system setup is needed, request approval first. For Android propose JDK 17 selected via project-shell JAVA_HOME, Android SDK command-line tools, platform-tools, platforms;android-37 and build-tools;37.0.0 under a user SDK directory, with ANDROID_HOME pointing there. Confirm NDK and CMake revisions from the generated build before adding them. If resources permit later, add the emulator and an available x86_64 Android TV image (API 31 or newer) after checking KVM. No such setup was made here.
+Run in a session permitted to access package hosts, Android build repositories and the relevant local devices. The commands below are pending, except for the recorded attempts in [the evidence log](evidence/remediation.txt). ADB and Metro also need socket access.
 
-Run these in a shell with the pinned tools available. Generate the missing app lock only after successful resolution. Review peer warnings and exact TV alias before retaining it. Use frozen installs thereafter.
+### Application dependencies and clean install
+
+Start at the repository root with the pinned Node and pnpm on PATH. The bundled runtime on this host can be selected with the previous PATH export plus `export PATH="$PWD/.local/bin:$PATH"` while the local pnpm wrapper exists. Keep caches and tools inside the project. Allow a fresh clean install without deleting a working node_modules.
 
 ```sh
-cd /home/abhi/Projects/the-daily-cartoon
+set -e
+ROOT="$PWD"
+export EXPO_NO_TELEMETRY=1
+export XDG_CACHE_HOME="$ROOT/.local/cache" XDG_DATA_HOME="$ROOT/.local/data"
+mkdir -p "$ROOT/.local"
 python3 scripts/generate_media.py
 cd tv-app
-export EXPO_NO_TELEMETRY=1
 pnpm install
 pnpm list --depth 0
 pnpm exec expo install --check
 pnpm exec expo config --type public
 pnpm run typecheck
+python3 ../scripts/verify_tv.py --installed
+CLEAN=$(mktemp -d "$ROOT/.local/frozen.XXXXXX")
+cp package.json pnpm-lock.yaml tsconfig.json app.json index.ts "$CLEAN/"
+cp -R src assets tests "$CLEAN/"
+(cd "$CLEAN" && pnpm install --frozen-lockfile && pnpm run typecheck && pnpm test)
+cmp pnpm-lock.yaml "$CLEAN/pnpm-lock.yaml"
+cd "$ROOT"
+./scripts/check.sh
+```
+
+Review peer warnings, alias resolution and the new tv-app/pnpm-lock.yaml before committing. The independent scripts/qa/pnpm-lock.yaml cannot substitute for it. If an SDK constraint conflicts, reconcile against the versioned Expo table before changing the direct pins.
+
+### Android CLI setup and build
+
+Use verified Linux x64 distributions from [Temurin 17](https://adoptium.net/temurin/releases/?version=17) and [Android command-line tools](https://developer.android.com/studio#command-tools). Verify the vendor SHA-256 values before extraction. Set JDK_ARCHIVE and TOOLS_ARCHIVE to their local paths, JDK_SHA256 and TOOLS_SHA256 to the published checksums. These commands assume fresh destinations and an existing unzip utility. Review all SDK terms interactively. Do not automatically accept licenses.
+
+```sh
+cd "$ROOT"
+export JAVA_HOME="$ROOT/.local/jdk17" ANDROID_HOME="$ROOT/.local/android-sdk"
+export ANDROID_USER_HOME="$ROOT/.local/android-user" ANDROID_AVD_HOME="$ROOT/.local/avd"
+export GRADLE_USER_HOME="$ROOT/.local/gradle"
+export PATH="$JAVA_HOME/bin:$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+printf '%s  %s\n' "$JDK_SHA256" "$JDK_ARCHIVE" "$TOOLS_SHA256" "$TOOLS_ARCHIVE" | sha256sum -c -
+mkdir "$JAVA_HOME" "$ANDROID_HOME"
+mkdir -p "$ANDROID_HOME/cmdline-tools" "$ANDROID_AVD_HOME" "$ANDROID_USER_HOME"
+tar -xf "$JDK_ARCHIVE" --strip-components=1 -C "$JAVA_HOME"
+unzip -q "$TOOLS_ARCHIVE" -d "$ANDROID_HOME/cmdline-tools"
+mv "$ANDROID_HOME/cmdline-tools/cmdline-tools" "$ANDROID_HOME/cmdline-tools/latest"
+java -version
+sdkmanager --list
+sdkmanager --install "platform-tools" "platforms;android-37" "build-tools;37.0.0" "emulator"
+cd tv-app
 pnpm exec expo prebuild --platform android --no-install
-grep 'gradle-9.4.1-bin.zip' android/gradle/wrapper/gradle-wrapper.properties
-grep 'LEANBACK_LAUNCHER' android/app/src/main/AndroidManifest.xml
+python3 ../scripts/verify_tv.py --installed --android
+(cd android && ./gradlew --no-daemon --max-workers=1 -PreactNativeArchitectures=x86_64 :app:assembleDebug)
 ```
 
-Inspect the merged manifest for TV launcher, landscape and no touch requirement. Reconcile any wrapper drift before building. Use a configured development target and select a TV explicitly.
+Confirm available SDK package revisions against the generated Gradle project and [API 37 setup](https://developer.android.com/about/versions/17/setup-sdk). Install the matching NDK and CMake with `sdkmanager --install "ndk;$NDK_VERSION" "cmake;$CMAKE_VERSION"` when required. Check the merged manifest for Leanback launch, landscape and no touchscreen requirement. Verify the debug APK includes x86_64 libraries. No global Gradle is needed. Stop the build process before starting the emulator.
+
+### TV virtual device and launch
+
+Choose an x86_64 TV image actually listed by [sdkmanager](https://developer.android.com/tools/sdkmanager) and a 720p TV profile from [avdmanager](https://developer.android.com/tools/avdmanager). Confirm the candidate IDs below. Never substitute a phone image. Avoid overwriting an existing AVD.
 
 ```sh
-export GRADLE_OPTS="-Dorg.gradle.workers.max=1 -Dorg.gradle.daemon=false"
-(cd android && ./gradlew --no-daemon --max-workers=1 :app:assembleDebug)
-pnpm run android
+cd "$ROOT"
+TV_IMAGE='system-images;android-36;google-tv;x86_64'
+sdkmanager --list | grep -F "$TV_IMAGE"
+avdmanager list device | grep -F 'tv_720p'
+sdkmanager --install "$TV_IMAGE"
+avdmanager create avd -n HouseholdTV720 -k "$TV_IMAGE" -d tv_720p
+./scripts/android-tv.sh --check
+./scripts/android-tv.sh --start
 ```
 
-On macOS, regenerate the assets, install the reviewed app lock with `pnpm install --frozen-lockfile` inside tv-app, and run:
+The launcher requests two virtual cores, 1,536 MiB guest RAM, automatic graphics and no snapshots. It checks [KVM acceleration](https://developer.android.com/studio/run/emulator-acceleration) and uses a conservative 3 GiB available-memory threshold for guest plus host overhead, chosen for this laptop. Recheck memory before opening Metro. The [emulator CLI](https://developer.android.com/studio/run/emulator-commandline) documents the RAM range and snapshot behavior. If the image needs more memory, use a physical TV or larger host. Do not launch an unaccelerated guest.
+
+In a second terminal with the same paths, select the actual running emulator serial from `adb devices`. Use a debug build with the local packager. Confirm the TV's reported features before testing.
 
 ```sh
+cd "$ROOT/tv-app"
+adb devices
+adb -s "$ANDROID_SERIAL" shell pm list features | grep leanback
+adb -s "$ANDROID_SERIAL" install -r android/app/build/outputs/apk/debug/app-debug.apk
+adb -s "$ANDROID_SERIAL" reverse tcp:8081 tcp:8081
+pnpm start
+```
+
+Launch from the TV launcher and follow the [native protocol](TEST_PLAN.md). If a physical TV is selected instead, build for its actual ABI and choose it explicitly. Do not run ADB against an unidentified target.
+
+### Apple TV readiness
+
+Use macOS, Xcode 26.4 or newer per the SDK 58 compatibility table, Xcode command-line tools, a compatible tvOS SDK and matching Apple TV simulator runtime, CocoaPods, the pinned Node and pnpm and a reviewed app lock. The general Expo TV guide lists tvOS SDK 17 or newer. The actual generated deployment target, dependencies and installed Xcode must agree. Do not infer the tvOS minimum from the iOS column.
+
+```sh
+xcodebuild -version
+xcodebuild -showsdks
+xcrun simctl list devices available
+pod --version
+python3 scripts/generate_media.py
+cd tv-app
 export EXPO_NO_TELEMETRY=1
+pnpm install --frozen-lockfile
+pnpm exec expo config --type public
 pnpm exec expo prebuild --platform ios
-grep -i tvos ios/Podfile
-grep -iE 'appletvos|TVOS_DEPLOYMENT_TARGET' ios/*.xcodeproj/project.pbxproj
+python3 ../scripts/verify_tv.py --installed --tvos
+xcodebuild -list -workspace ios/*.xcworkspace
+xcodebuild -workspace ios/*.xcworkspace -scheme "$TV_SCHEME" -sdk appletvsimulator -destination "platform=tvOS Simulator,id=$TV_UDID" -configuration Debug build
 pnpm run tvos
 ```
 
-Choose an Apple TV simulator. Record build and launch separately. For an already installed development build, run `pnpm start` or `EXPO_PUBLIC_EMPTY_LINEUP=1 pnpm start` with a fresh Metro process. Do not clean generated trees containing unreviewed changes. No cloud build or account is required for these local simulator checks.
+Set TV_SCHEME and TV_UDID from the generated workspace and available Apple TV simulator list. Confirm the scheme is for tvOS and select the same simulator for the launch. Inspect the Podfile, deployment target, linked expo-video module, Hermes and React Native TV framework slices. Check real Select and Menu behavior, preferred focus after buffering, media key down/up variations, local MP4 loading and seek/end events. Physical Apple TV testing requires an appropriate signing setup and real remote. No cloud account, purchase or signing action has been initiated.
+
+Generated directories must be reviewed before regeneration. Do not use destructive clean prebuild on a tree with unreviewed changes.

@@ -40,3 +40,32 @@ Use an injectable clock, isolated temporary databases and seeded selection. Do n
 | Network loss, bad file, missing storage | Recover truthfully with no unauthorized substitute or false sign-off. |
 | Internet disconnected, LAN available | Scheduling, playback, pairing and administration remain usable locally. |
 | Android TV emulator, Apple TV simulator and both physical devices | Record compilation and runtime independently. Verify focus, Back, channels, audio/video, LAN seeking, readable layout and stability. |
+
+## Remediation checks and evidence
+
+Run `python3 scripts/verify_tv.py` to validate declared dependencies, TV plugin settings, native pipeline names and landscape orientation. Flags `--installed`, `--android` and `--tvos` separately require real packages and generated target files. These checks do not compile a native project. Use the clean app install procedure in [environment](ENVIRONMENT.md#native-runbook) before reporting full TypeScript or reproducibility.
+
+The [14 December log](evidence/remediation.txt) records source checks, the isolated clean QA install and actual blockers. The following Android TV cases all remain **not run**. Use only a dedicated test emulator or approved test device with the synthetic app foregrounded. Never save unrelated screens, raw device identifiers or unfiltered logs.
+
+| Evidence label | Required observation |
+|---|---|
+| 01-home, 02-right, 03-left | Launch on TV, exactly one highlighted tile, D-pad traverses and returns |
+| 04-select, 05-playing | Select opens matching scene, progressing frames and audible pulse |
+| 06-pause, 07-play | Media key and on-screen controls each toggle once, pause holds position |
+| 08-seek, 09-rewind | +5 s and −5 s move the playhead, preserving pause |
+| 10-back, 11-resume | Back restores last focus, reopen resumes there, other title independent |
+| 12-end, 13-replay | At least two complete replay cycles plus Restart, both tiles retained |
+| 14-empty, 15-error | Empty flag gives calm state. Invalid synthetic media gives distinct error with working Back and retry |
+
+Use the [ADB screenshot and input tools](https://developer.android.com/tools/adb) after checking the selected serial and foreground on the host. For example, from the project root:
+
+```sh
+mkdir -p .local/android-evidence
+adb -s "$ANDROID_SERIAL" shell input keyevent KEYCODE_DPAD_RIGHT
+adb -s "$ANDROID_SERIAL" exec-out screencap -p > .local/android-evidence/02-right.png
+adb -s "$ANDROID_SERIAL" shell input keyevent KEYCODE_DPAD_CENTER
+adb -s "$ANDROID_SERIAL" shell input keyevent KEYCODE_MEDIA_PLAY_PAUSE
+adb -s "$ANDROID_SERIAL" shell input keyevent KEYCODE_BACK
+```
+
+Record only probe events from React Native DevTools or the development console. If available, scope logcat to the app PID and filter for the literal probe prefix. No log output is inconclusive. Record expected vs observed positions and focus. Review every screenshot and log before attaching. A command returning zero alone is insufficient to pass any behavior.
