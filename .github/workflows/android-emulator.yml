@@ -113,6 +113,27 @@ jobs:
           ffmpeg -version
           ffprobe -version
 
+      - name: Reclaim disk space on disposable hosted runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Never run these removals on a self-hosted runner or owner's laptop.
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "${GITHUB_ACTIONS:-}" = true
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          test "$(realpath "$sdk")" = /usr/local/lib/android/sdk
+          df -h "$GITHUB_WORKSPACE" "$sdk"
+          # The playback-only job needs no NDK, .NET or Haskell toolchains.
+          # Retain Java, build-tools, platform-tools, emulator and TV images.
+          for directory in "$sdk/ndk" /usr/share/dotnet /usr/local/.ghcup /opt/ghc; do
+            if [[ -d "$directory" && ! -L "$directory" ]]; then
+              echo "Removing unused preinstalled toolchain: $directory"
+              sudo du -sh "$directory"
+              sudo rm -rf -- "$directory"
+            fi
+          done
+          df -h "$GITHUB_WORKSPACE" "$sdk"
+
       - name: Provision Google TV emulator and exact TV image
         shell: bash
         run: |
@@ -153,6 +174,15 @@ jobs:
           printf 'no\n' | "$avdmanager" create avd -n HouseholdTV720 -k "$image" -d tv_720p
           test -f "$ANDROID_AVD_HOME/HouseholdTV720.avd/config.ini"
           grep -Fx 'image.sysdir.1=system-images/android-36/google-tv/x86_64/' "$ANDROID_AVD_HOME/HouseholdTV720.avd/config.ini"
+          # The previous run needed 7372.80 MB for userdata alone.
+          # Keep the normal AVD partition size and leave additional headroom.
+          df -h "$ANDROID_AVD_HOME" "$sdk"
+          available="$(df -PB1 "$ANDROID_AVD_HOME" | awk 'NR==2 {print $4}')"
+          [[ "$available" =~ ^[0-9]+$ ]]
+          if (( available < 9 * 1024 * 1024 * 1024 )); then
+            echo "::error::Insufficient AVD disk headroom after provisioning: $available bytes; require 9 GiB."
+            exit 1
+          fi
           printf '%s/platform-tools\n%s/emulator\n%s/build-tools/37.0.0\n' "$sdk" "$sdk" "$sdk" >> "$GITHUB_PATH"
 
       - name: Run existing native playback verification without Metro
@@ -185,7 +215,7 @@ jobs:
                   if command[gpu] != "auto" or "-no-window" not in command:
                       raise SystemExit("Unexpected source harness launch arguments")
                   command[gpu] = "swiftshader"
-                  command.extend(["-noaudio", "-verbose"])
+                  command.extend(["-noaudio", "-no-metrics", "-verbose"])
                   print("Cloud emulator launch:", " ".join(command), flush=True)
               return original_start(name, command)
 
