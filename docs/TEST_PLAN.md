@@ -2,9 +2,28 @@
 
 See [handoff status](HANDOFF_STATUS.md) for measured results. Use **pass**, **partial**, **blocked**, **fail** and **not run** at the narrowest applicable scope.
 
+## v0.0.2 Phase A
+
+See [measured results](FEASIBILITY_V0.0.2.md) and [commands](ENVIRONMENT.md#phase-a-probe-runbook). Host tests and Android experiments are separate from Phase B acceptance. Read the Android probe output and inspect the screenshots. A zero exit alone does not establish a working picker, MediaStore operations, error screen or physical support.
+
+| Failure or requirement | Phase A result | Remaining acceptance test |
+|---|---|---|
+| Offline direct play | Pass for scoped virtual-card file without Metro | Disconnect internet and LAN, cold boot the actual index, test long seeks, resume, replay, Restart, storage deltas and audio. |
+| Storage loss during playback or import | Partial. Virtual unmount/remount between operations, injected host I/O failure and interrupted Android writes | Detach during long unbuffered play, copy, verification, move and snapshot. No substitute, phantom completion or partial playback. Reopen after verified rebind. |
+| Permission revocation | Partial. Provider read revocation produced focused playback error | Acquire a real tree, force-stop, reboot, revoke while idle and active, retry only after fresh grant. |
+| Application termination | Partial. Abrupt host writer exit rolled back SQLite and retained stage | Kill Android app at every transition. Reopen idempotently with originals intact and one committed identity. |
+| Space and interruptions | Partial. Injected ENOSPC, rejected excess request, bad digest and cut session | Exhaust a disposable volume, test unknown space, >4 GiB sizes where supported, cancellation, standby, expiry, retry and orphan reconciliation. |
+| Duplicate content and collisions | Partial. Host hash uniqueness, exclusive open and HTTP 409 | Reimport renamed media, same episode with different bytes, repeated segments, ambiguous folders, case and normalization conflicts. No silent replacement. |
+| Invalid names or media | Partial. Traversal request rejected and FFprobe rejected bad bytes | Malformed Unicode, absolute paths, links, overlong and reserved names, broken tracks, unsupported codecs, opaque or nonseekable sources. Route to review. |
+| Database and portable recovery | Partial. 500 fixture rows, clean rebuild from snapshot and incomplete generation rejected | Corrupt DB and manifests, rollback migrations, restore actual portable IDs and verify every asset. Never reauthorize from a drive. |
+| Same or different drive | Partial. Host identity mismatch and returning marker, virtual volume state changes | Swap drives and clones, rebind existing library, no write before match. |
+| Reinstall and other TV | Blocked for portable tree | Fresh authorization after uninstall and on another supported TV. Test independent recovery, stale grants and missing files. |
+| Physical USB and LAN | Blocked | Record manufacturer, model, firmware, port current, filesystem, write and seek results, remote input and optional paired LAN session separately. |
+| Apple TV | Generated target markers pass, native build and runtime blocked on Linux | Connected-mode milestone on Mac, simulator and physical TV. |
+
 ## Foundation checks
 
-From the repository root, `./scripts/check.sh` runs media generation and verification, the seven Node transport cases, seven simulated component cases, ESLint and strict checking of playback.ts. The independent JS DOM harness transpiles the actual TSX, substitutes React Native and Expo bindings and invokes focus, input and player callbacks. It lacks layout, platform types, a real remote and a decoder. Run the full app check separately with `./scripts/check-app.sh`.
+From the repository root, `./scripts/check.sh` runs media generation and verification, six disposable host tests, the seven Node transport cases, seven simulated component cases, ESLint and strict checking of playback.ts. The independent JS DOM harness transpiles the actual TSX, substitutes React Native and Expo bindings and invokes focus, input and player callbacks. It lacks layout, platform types, a real remote and a decoder. Run the full app check separately with `./scripts/check-app.sh`.
 
 ## Native protocol · repeat on Android TV and tvOS
 
@@ -18,13 +37,13 @@ Record OS, hardware or simulator, toolchain, build result, time, observed behavi
 6. Restart Metro with the empty flag and check the calm state. For a debug fault, substitute a broken **synthetic** clip locally and rebuild or reload. Confirm a distinct error, Back and retry after regeneration. Missing assets at bundle time are a build failure, not a runtime error test.
 7. Test a real remote and long-session stability on each physical platform before MVP sign-off. A browser or keyboard pass can support layout review only.
 
-## Future MVP acceptance · all not run
+## Future integrated acceptance · not run through the product
 
 Use an injectable clock, isolated temporary databases and seeded selection. Do not change the host date. Exercise business logic, API authorization and real device integration separately.
 
 | Cases | Required result |
 |---|---|
-| Import five synthetic shows with ten episodes each, repeat scan | 50 valid assets, stable IDs and order, no source copies. Separate unsupported, broken and missing fixtures. |
+| Import five synthetic shows with ten episodes each, repeat scan | 50 valid assets, stable IDs and order, verified organization with originals retained. Separate unsupported, broken and missing fixtures. |
 | Approved show, missing or incomplete predecessor | First episode may be selected. Later episodes wait. No exposure without lineup selection. |
 | First completion, before/exact delay, zero delay | Enforce documented boundary. Eligibility never expands today's lineup. |
 | Season transition, gap, duplicate or ambiguous number | Correct progression or explicit parent correction. No silent skip. |
@@ -36,10 +55,10 @@ Use an injectable clock, isolated temporary databases and seeded selection. Do n
 | Parent override, withdrawal, revocation and midnight | Apply agreed current vs next-day rules. Deny expired new sessions and test active session policy separately. |
 | Direct locked or expired IDs, thumbnails, streams, child-to-admin access | No metadata or media disclosure. Enforce authentication and device revocation. |
 | Folder traversal and symlink escape | Deny outside approved roots, including after index changes. |
-| Full, partial, open-ended, suffix and unsatisfiable ranges | Correct MIME, byte bounds, lengths and 200/206/416 responses. Authorize every request. |
+| Future connected mode · full, partial, open-ended, suffix and unsatisfiable ranges | Correct MIME, byte bounds, lengths and 200/206/416 responses. Authorize every request. |
 | Network loss, bad file, missing storage | Recover truthfully with no unauthorized substitute or false sign-off. |
-| Internet disconnected, LAN available | Scheduling, playback, pairing and administration remain usable locally. |
-| Android TV emulator, Apple TV simulator and both physical devices | Record compilation and runtime independently. Verify focus, Back, channels, audio/video, LAN seeking, readable layout and stability. |
+| Internet and LAN disconnected | Standalone setup, imports, scheduling, playback and PIN administration work offline. Test optional Studio separately with LAN only. |
+| Android TV emulator and physical TV, later Apple TV simulator and hardware | Record compilation and runtime independently. Verify focus, Back, channels, audio/video, LAN seeking, readable layout and stability. |
 
 ## Remediation checks and evidence
 
@@ -72,7 +91,7 @@ Record only probe events from React Native DevTools or the development console. 
 
 ## Publication review
 
-After remediation, repeat the review on the exact candidate before requesting acceptance. Record its full commit ID, command results, relevant warnings, untested behavior and residual privacy findings. Use the [publication gate](DEVELOPMENT_PLAN.md#final-v001-gate).
+After remediation, repeat the review on the exact candidate before requesting acceptance. Record its full commit ID, command results, relevant warnings, untested behavior and residual privacy findings. Use the [publication gate](DEVELOPMENT_PLAN.md#publication-gate).
 
 - Inventory paths, modes, unique blobs and commit headers/messages across reachable history with `git rev-list --all`, `git ls-tree -r` and `git cat-file`. Check the proposed tree and untracked files too. Inspect matches locally without printing credentials. Include binary or embedded media, private keys, tokens, credential assignments, personal data and machine paths. Review the synthetic generator and any proposed evidence manually.
 - Verify `git ls-files -ci --exclude-standard` is empty. Check sensitive and generated paths with `git check-ignore -v`. Confirm the example environment file, fixture instructions and both locks are trackable. Review lock integrity entries, direct versions, TV alias and changes since the last frozen install.

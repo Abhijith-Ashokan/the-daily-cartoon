@@ -4,6 +4,7 @@ set -eu
 cd "$(dirname "$0")/.."
 python3 scripts/verify_tv.py
 python3 scripts/generate_media.py
+python3 scripts/feasibility/fixtures.py
 node --test --test-isolation=none tv-app/tests/*.test.mts scripts/qa/smoke.test.cjs
 cd tv-app
 ../scripts/qa/node_modules/.bin/eslint --config ../scripts/qa/eslint.config.mjs src index.ts tests

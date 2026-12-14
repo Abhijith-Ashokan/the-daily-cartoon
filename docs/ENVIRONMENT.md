@@ -234,3 +234,56 @@ pnpm run tvos
 Set TV_SCHEME and TV_UDID from the generated workspace and available Apple TV simulator list. Confirm the scheme is for tvOS and select the same simulator for the launch. Inspect the Podfile, deployment target, linked expo-video module, Hermes and React Native TV framework slices. Check real Select and Menu behavior, preferred focus after buffering, media key down/up variations, local MP4 loading and seek/end events. Physical Apple TV testing requires an appropriate signing setup and real remote. No cloud account, purchase or signing action has been initiated.
 
 Generated directories must be reviewed before regeneration. Do not use destructive clean prebuild on a tree with unreviewed changes.
+
+## Phase A probe runbook
+
+Use the existing checkout from the project root. No cloud services or additional SDKs. The shell blocks below are separate so the TV operation lock is released between jobs. The local archive and generated targets are prerequisites for the native experiment only. Do not fetch or upload an APK.
+
+```bash
+git status --short --branch
+git rev-parse --git-dir
+git rev-parse HEAD origin/main 'v0.0.1^{commit}'
+git fsck --full
+git ls-files -ci --exclude-standard
+git diff --check
+(
+  set -euo pipefail
+  source scripts/tv-env.sh
+  node -v
+  pnpm -v
+  python3 -V
+  ./scripts/check.sh
+  (cd tv-app && pnpm run typecheck && pnpm run lint)
+  python3 scripts/verify_tv.py --installed --android --tvos
+  python3 -m py_compile scripts/*.py scripts/feasibility/*.py
+  for f in scripts/*.sh scripts/feasibility/*.sh; do bash -n "$f"; done
+  (cd "$archive" && sha256sum -c SHA256SUMS)
+  check_apk "$archive/$artifact"
+  cmp "$archive/$artifact" "$apk"
+  aapt2 dump permissions "$archive/$artifact"
+  git diff --exit-code v0.0.1 -- tv-app/pnpm-lock.yaml scripts/qa/pnpm-lock.yaml
+  emulator -version
+  emulator -help-sdcard
+  emulator -help-usb-passthrough
+  ./scripts/android-tv.sh --check
+)
+```
+
+For just the six host cases after generating synthetic clips, use `.venv/bin/python scripts/feasibility/fixtures.py`. On this laptop use Node 24.24.0, pnpm 11.25.0, isolated Python 3.14.4, JDK 17, SDK 37.0, build tools 37.0.0 and the existing API 36 Google TV image. The ordinary restricted shell lacks /dev/kvm. Use the approved host context for preflight, launch and shutdown. Never lower the 3,072 MiB available guard.
+
+```bash
+bash scripts/feasibility/prepare.sh
+# Set RUN to the fresh phase-a.XXXXXXXX basename printed by prepare.sh.
+(
+  set -euo pipefail
+  source scripts/tv-env.sh
+  export HOME="$local_dir/expo-home"
+  python3 -u scripts/feasibility/avd.py "${RUN:?Use the prepared basename}"
+)
+# Only if managed resources remain
+./scripts/stop-tv.sh
+```
+
+The measured final run used `RUN=phase-a.rVXmsow5`. Preparation uses javac, d8, aapt2, zip, zipalign, the generated template debug key, apksigner and [mksdcard](https://developer.android.com/tools/mksdcard). It verifies the archive, generates an isolated Metro entry temporarily under ignored assets, changes only the first source in the new bundle, and signs a new copy outside the native build. No change to the archived APK. Allow about 350 MiB per run under .local. The [emulator CLI](https://developer.android.com/studio/run/emulator-commandline) attaches the new 256 MiB FAT32 file at boot. An early read-only `fsck.fat -n` on a fresh SDK image warned about the volume label and free cluster summary. No repairs. Guest mount and usable-byte observations are reported separately.
+
+Only run this on a dedicated, idle HouseholdTV720. The harness requires free 5041, 5580, 5581 and 8081, verifies Leanback and API 36 and starts its own headless read-only AVD instance. It temporarily installs a test helper and a same-package player copy inside that instance. No physical input devices or disks are forwarded. It uses sm list-disks/list-volumes, package resolution, a real activity result, ADB dynamic TCP forwarding, foreground-checked key events and screenshots. It unmounts and remounts only the single public virtual disk. It removes the forward and uses the managed shutdown checks. Never install these APKs on household devices or ship the test handler. Review the focused Back, denial and return screenshots under the ignored run folder and compare tagged observations with the [report](FEASIBILITY_V0.0.2.md). No credentials or raw device logs belong in Git.

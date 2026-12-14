@@ -1,6 +1,37 @@
-# v0.0.1 · release readiness · 14 December 2026
+# v0.0.2 Phase A · 14 December 2026
 
-**Android TV foundation provisionally accepted. Standalone verification passed.** Await final milestone acceptance and separate publication approval. No remote, tag, push or v0.0.2 work.
+**Owner review gate.** [Findings and required decisions](FEASIBILITY_V0.0.2.md) · [architecture reconciliation](ADR_STANDALONE_ARCHITECTURE.md) · [next plan](V0.0.2_IMPLEMENTATION_PLAN.md) · [commands](ENVIRONMENT.md#phase-a-probe-runbook). No Phase B implementation, external server, new SDK, production listener, scheduling or progression. No tag or push.
+
+The owner confirmed v0.0.1 acceptance and private publication. Started from clean main at `fa4e949`, equal to the accepted tag and locally cached origin/main. The archive, app, lockfiles, native configuration and memory guards are preserved. Phase A files are checkpointed locally on `codex/v0.0.2-feasibility`. See `git log -1 --oneline` and `git status --short --branch`.
+
+## CI reconciliation blocked on authentication
+
+Owner reports GitHub CI merged at `c74f6e984b2089108ae6e1ce278966beb7ed28af` with `.github/workflows/ci.yml`. The sandbox could not write FETCH_HEAD. Host `GIT_TERMINAL_PROMPT=0 git fetch --no-tags origin main` failed with no cached HTTPS login. Retrying with the repository owner name found no password. No GitHub CLI login or loaded SSH identity was available and strict SSH host verification failed. No settings changed. Neither the commit nor workflow is present locally. The six new fixture tests run from `scripts/check.sh`. Workflow coverage is unverified. No paid resources used.
+
+After an authenticated fetch, inspect the exact diff, verify ancestry and preserve the existing workflow. With a clean checkpoint and no unexpected main changes, fast-forward main and merge that history into the feasibility branch. Run the existing CI commands locally and check that fixture tests execute, extending the existing job if needed. No reset, rebase, force-push or tag update.
+
+```sh
+git fetch --no-tags origin main
+git merge-base --is-ancestor c74f6e984b2089108ae6e1ce278966beb7ed28af origin/main
+git diff --stat main..origin/main
+git show origin/main:.github/workflows/ci.yml
+```
+
+## Current evidence
+
+| Check | Result |
+|---|---|
+| Host | `./scripts/check.sh` passed two full synthetic decodes, 6 host tests, 7 transport and 7 simulated component tests, ESLint and isolated type check. Full `pnpm run typecheck` and `pnpm run lint` passed with installed dependencies. No new dependency resolution. |
+| Source and archive | Installed and generated Android and tvOS markers, Bash syntax, Python compilation, whitespace, both unchanged locks, ignored outputs, APK signature, SHA256SUMS, build comparison and embedded fixtures passed. |
+| Android TV | Final read-only API 36 Google TV probe exited 0. Virtual FAT32 removable volume, MediaStore owned-video rename/move, native inspection, thumbnail, bounded ADB-forwarded test writes, scoped expo-video playback, paused seek, resume, Back, revoked access error and virtual eject/remount observed. Managed AVD and ADB stopped. |
+| Android blockers | **No working system tree picker** on this image. No persisted grant proof, portable recovery in the app, actual USB, LAN, ARM build, audible output, physical remote, long session or installed-library offline acceptance. |
+| Apple TV | Generated target markers only. Native compilation and runtime still blocked on Linux. Later platforms untested. |
+
+Updated the root guidance, canonical documents, dedicated design proposals and [test matrix](TEST_PLAN.md). [Host fixtures](../scripts/feasibility/fixtures.py) are independent of TDC. The [AVD harness](../scripts/feasibility/avd.py), helper and preparation script are test-only. Test APKs, SD images and screenshots remain ignored. No personal media or physical drive used.
+
+**Next gate** · Resolve CI access independently. Obtain explicit owner decisions on qualified TVs and pickerless support, core and persistence choices, recovery scope, physical test authorization and network trust before implementing the library. Existing v0.0.1 limitations follow for provenance.
+
+## Historical v0.0.1 evidence
 
 ## Standalone release candidate
 
@@ -56,5 +87,3 @@ The current checkout already contains the local toolchain and AVD. Do not recrea
 ## Review and publication
 
 The [release audit](RELEASE_READINESS.md#privacy-review) expands the [earlier checks](evidence/app-check.txt) to the proposed release tree and history. No suspected credentials, third-party media or build artifacts were found in the candidate. **Earlier commits retain the owner name, local username, paths and GitHub noreply identity.** Redactions in the current files do not remove historical disclosures to anyone given repository access. Do not rewrite history.
-
-Present the validation report and these limitations for owner review. Complete the [final publication checks](TEST_PLAN.md#publication-review) on the accepted candidate. After acceptance request separate final approval for private repository creation, tagging and push per the [milestone plan](DEVELOPMENT_PLAN.md#final-v001-gate). No GitHub operation has been performed. Do not start v0.0.2.

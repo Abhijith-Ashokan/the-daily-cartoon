@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased · v0.0.2 Phase A · 2026-12-14
+
+- Recorded owner acceptance and private publication of v0.0.1. Reconciled the standalone Android TV direction with the original server-first brief.
+- Added six disposable host checks to the local suite and isolated Google TV virtual-card, scoped playback and loopback transfer probes. No change to the client or locks.
+- Documented the failed directory picker, hardware and security limits, proposed storage and recovery contracts and [owner review gate](docs/FEASIBILITY_V0.0.2.md). Phase B remains on hold. Earlier status entries are historical.
+
 ## v0.0.1 · 2026-12-14 · feasibility review, untagged
 
 - Established local Git metadata, project instructions, canonical specification, proposed architecture, decisions, roadmap and verification records.
