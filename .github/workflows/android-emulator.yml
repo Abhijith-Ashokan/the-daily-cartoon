@@ -201,39 +201,121 @@ jobs:
           emulator -version
           df -h "$local_dir" "$ANDROID_HOME"
           python3 - "$apk" <<'PY'
+          import os
+          import subprocess as sp
           import sys
+          import time
           from pathlib import Path
           sys.path.insert(0, "scripts")
           import tv_device as tv
 
-          original_start = tv.start
-
-          def cloud_start(name, command):
-              if name == "emulator":
-                  command = list(command)
-                  gpu = command.index("-gpu") + 1
-                  if command[gpu] != "auto" or "-no-window" not in command:
-                      raise SystemExit("Unexpected source harness launch arguments")
-                  command[gpu] = "swiftshader"
-                  command.extend(["-noaudio", "-no-metrics", "-verbose"])
-                  print("Cloud emulator launch:", " ".join(command), flush=True)
-              return original_start(name, command)
-
-          tv.start = cloud_start
-          tv.require(not tv.listening(8081), "Stop Metro before verification.")
+          # The isolated hosted runner does not need the laptop's alternate
+          # ADB server. Use the same default server for emulator and harness.
+          if os.environ.get("RUNNER_ENVIRONMENT") != "github-hosted":
+              raise SystemExit("Cloud launch adapter requires a GitHub-hosted runner.")
+          os.environ.pop("ADB_SERVER_SOCKET", None)
+          os.environ.pop("ANDROID_ADB_SERVER_PORT", None)
+          os.environ.pop("ANDROID_SERIAL", None)
+          tv.require(not any(tv.listening(p) for p in (5037, 5041, 5580, 5581, 8081)),
+                     "Unexpected existing ADB, emulator or Metro listener.")
           tv.require(not tv.owned("emulator"), "Unexpected existing emulator.")
+          serial = "emulator-5580"
+          adb_proc = None
+          emu_proc = None
+
+          def stop_owned(proc):
+              if proc is not None and proc.poll() is None:
+                  proc.terminate()
+                  try:
+                      proc.wait(timeout=20)
+                  except sp.TimeoutExpired:
+                      proc.kill()
+                      proc.wait(timeout=10)
+
           try:
-              serial = tv.connect(True)
+              adb_proc = tv.start("adb", ["adb", "-L", "tcp:localhost:5037", "nodaemon", "server"])
+              for _ in range(20):
+                  tv.require(adb_proc.poll() is None, "ADB server exited.")
+                  if tv.listening(5037):
+                      break
+                  time.sleep(0.5)
+              else:
+                  raise SystemExit("ADB server did not start.")
+              command = ["emulator", "-avd", tv.AVD, "-port", "5580",
+                         "-memory", "1536", "-cores", "2", "-no-snapshot",
+                         "-no-boot-anim", "-accel", "on", "-gpu", "swiftshader",
+                         "-no-window", "-noaudio", "-no-metrics", "-verbose"]
+              print("Cloud emulator launch:", " ".join(command), flush=True)
+              emu_proc = tv.start("emulator", command)
+
+              # Boot-completed alone is insufficient during ADB reconnects.
+              # Wait for the correct device and package manager to remain
+              # reachable across four consecutive probes, within five minutes.
+              deadline = time.monotonic() + 300
+              consecutive = 0
+              while time.monotonic() < deadline:
+                  tv.require(emu_proc.poll() is None, "Emulator exited before readiness.")
+                  tv.require(adb_proc.poll() is None, "ADB server exited before readiness.")
+                  try:
+                      ready = (
+                          tv.device(serial, "get-state", timeout=5) == "device"
+                          and tv.device(serial, "shell", "getprop", "sys.boot_completed", timeout=5) == "1"
+                          and tv.matches(serial)
+                          and tv.device(serial, "shell", "pm", "path", "android", timeout=5).startswith("package:")
+                      )
+                      if ready:
+                          # The exact read-only query that failed in attempt 5.
+                          tv.device(serial, "shell", "pm", "list", "packages", "-f", tv.APP, timeout=5)
+                  except (sp.CalledProcessError, sp.TimeoutExpired, IndexError):
+                      ready = False
+                  consecutive = consecutive + 1 if ready else 0
+                  print(f"Boot/package-manager readiness: {consecutive}/4", flush=True)
+                  if consecutive == 4:
+                      break
+                  time.sleep(3)
+              else:
+                  raise SystemExit("TV did not reach stable ADB/package-manager readiness.")
+              # Native installation, checksum, launch and playback assertions
+              # are the original source-matched harness, not a replacement.
               tv.launch(serial, Path(sys.argv[1]), True)
           finally:
-              tv.stop()
+              # Diagnostics before teardown; no guest content other than synthetic fixtures.
+              if emu_proc is not None and emu_proc.poll() is None:
+                  try:
+                      with (tv.STATE / "guest-logcat.log").open("w") as log:
+                          sp.run(["adb", "-s", serial, "logcat", "-d", "-t", "300"],
+                                 stdout=log, stderr=sp.STDOUT, timeout=10, check=False)
+                  except (OSError, sp.TimeoutExpired):
+                      pass
+                  try:
+                      if tv.matches(serial):
+                          tv.device(serial, "emu", "kill", timeout=10)
+                  except (sp.CalledProcessError, sp.TimeoutExpired, IndexError):
+                      pass
+                  try:
+                      emu_proc.wait(timeout=20)
+                  except sp.TimeoutExpired:
+                      pass
+              stop_owned(emu_proc)
+              stop_owned(adb_proc)
+              for marker in ("emulator", "adb"):
+                  (tv.STATE / marker).unlink(missing_ok=True)
+              print("Stopped owned cloud emulator and ADB processes.", flush=True)
           PY
           test "$(sha256sum "$apk" | cut -d' ' -f1)" = "$TDC_APK_SHA"
           echo 'Verified the exact cloud-built APK.'
 
-      - name: Stop managed emulator
+      - name: Verify cloud emulator cleanup
         if: always() && steps.playback.outcome != 'skipped'
-        run: bash scripts/stop-tv.sh
+        shell: bash
+        run: |
+          set -euo pipefail
+          for port in 5037 5041 5580 5581; do
+            if [[ -n "$(ss -H -ltn "sport = :$port")" ]]; then
+              echo "::error::Unexpected listener remains on port $port"
+              exit 1
+            fi
+          done
 
       - name: Collect startup diagnostics on failure
         if: failure()
@@ -241,7 +323,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/tdc-tv-diagnostics"
-          for name in emulator adb; do
+          for name in emulator adb guest-logcat; do
             log=".local/tv-run/$name.log"
             if [[ -f "$log" ]]; then
               tail -n 400 "$log" > "$RUNNER_TEMP/tdc-tv-diagnostics/$name.log"
