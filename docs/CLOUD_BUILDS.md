@@ -124,3 +124,24 @@ ARM64 runtime remains untested. The original x86_64 build and this ARM64
 build refer to different commits, so they cannot jointly qualify for the
 same-commit candidate evidence gate. Cloud emulator startup and playback
 remain pending validation of the storage correction.
+
+## Cloud ADB readiness correction
+
+Attempt 49396796640 passed disk cleanup and provisioning, with 20 GB
+available and KVM usable. The emulator reported boot completed in 48601 ms.
+The source-matched harness then failed before APK installation because the
+ADB transport went offline during the package-manager query. Emulator and
+ADB diagnostics showed transient transport disconnects. The exact reason for
+the disconnect is not established.
+
+The next revision uses one default loopback ADB server (5037) on the
+disposable hosted runner, rather than the laptop's dedicated 5041 server.
+It starts the server before the emulator, requires four consecutive
+successful boot, device-identity and package-manager probes within a
+bounded five-minute readiness window, then calls the original source-matched
+native installation and playback verifier without weakening assertions.
+It captures bounded guest logcat before teardown when possible, stops only
+the launched processes, and checks that no managed listener remains.
+This is a targeted corrective hypothesis, not a confirmed runtime pass.
+Local ADB isolation, APK contents, TV image, hardware acceleration and
+test assertions are unchanged.
