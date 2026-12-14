@@ -3,21 +3,31 @@ name: Android TV test APK
 # Deliberately manual: source CI remains the inexpensive automatic gate.
 on:
   workflow_dispatch:
+    inputs:
+      abi:
+        description: 'Android ABI (one architecture per build)'
+        type: choice
+        required: true
+        default: x86_64
+        options:
+          - x86_64
+          - arm64-v8a
 
 permissions:
   contents: read
 
 concurrency:
-  group: tdc-android-build-${{ github.ref }}
+  group: tdc-android-build-${{ github.ref }}-${{ inputs.abi }}
   cancel-in-progress: true
 
 jobs:
-  build-x86-64:
-    name: Standalone x86_64 test APK
+  build:
+    name: Standalone ${{ inputs.abi }} test APK
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
       CI: 'true'
+      TDC_ANDROID_ABI: ${{ inputs.abi }}
       EXPO_NO_TELEMETRY: '1'
       EXPO_NO_DOTENV: '1'
     steps:
@@ -40,6 +50,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          case "$TDC_ANDROID_ABI" in x86_64|arm64-v8a) ;; *) exit 1 ;; esac
           test "$(node --version)" = "v$(cat tv-app/.node-version)"
           test "$(pnpm --version)" = "$(node -p "require('./tv-app/package.json').packageManager.split('@').pop()")"
           git ls-files --error-unmatch tv-app/pnpm-lock.yaml
@@ -136,23 +147,24 @@ jobs:
           apk="$PWD/tv-app/android/app/build/outputs/apk/release/app-release.apk"
           output="$RUNNER_TEMP/tdc-apk"
           mkdir -p "$output"
-          install -m 0644 "$apk" "$output/the-daily-cartoon-x86_64.apk"
+          name="the-daily-cartoon-$TDC_ANDROID_ABI.apk"
+          install -m 0644 "$apk" "$output/$name"
           cd "$output"
-          sha256sum the-daily-cartoon-x86_64.apk > SHA256SUMS
+          sha256sum "$name" > SHA256SUMS
           sha256sum -c SHA256SUMS
-          printf 'Commit: %s\nABI: x86_64\nPurpose: local emulator sideload testing\nSigning: debug key; not for store publication\nNative runtime test: not performed by this workflow\n' "$GITHUB_SHA" > BUILD_INFO.txt
+          printf 'Commit: %s\nABI: %s\nPurpose: test device sideload only\nSigning: debug key; not for store publication\nNative runtime test: not performed by this workflow\n' "$GITHUB_SHA" "$TDC_ANDROID_ABI" > BUILD_INFO.txt
 
       - name: Upload private test APK and checksum
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: tdc-android-x86_64-${{ github.sha }}-${{ github.run_attempt }}
+          name: tdc-android-${{ inputs.abi }}-${{ github.sha }}-${{ github.run_attempt }}
           path: |
-            ${{ runner.temp }}/tdc-apk/the-daily-cartoon-x86_64.apk
+            ${{ runner.temp }}/tdc-apk/the-daily-cartoon-${{ inputs.abi }}.apk
             ${{ runner.temp }}/tdc-apk/SHA256SUMS
             ${{ runner.temp }}/tdc-apk/BUILD_INFO.txt
           if-no-files-found: error
           retention-days: 7
           compression-level: 0
 
-# No releases, production signing, device testing, or ARM64 claim.
+# No releases, production signing, or runtime/device compatibility claim.
 # Revisit the template, SDK pins and ABI verifier when the app changes.
