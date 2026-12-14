@@ -101,3 +101,26 @@ outside this test's scope.
 Failed runs retain bounded emulator/ADB startup logs and host diagnostics
 for three days. Review the failing step and these logs before another retry.
 Do not enable a paid runner or substitute a phone image.
+
+## Hosted runner storage correction
+
+Emulator attempt 49394390497 identified the concrete startup failure:
+2979.36 MB available for a userdata partition requiring 7372.80 MB.
+The diagnostic log confirmed software rendering selection, KVM availability,
+and successful TV image provisioning. This was a host storage failure before
+Android boot, not an application playback failure.
+
+The next revision removes only unused NDK, .NET and Haskell toolchains
+from the disposable GitHub-hosted playback runner, guarded by runner
+environment and SDK path checks. It retains the normal virtual TV userdata
+partition size, preserves the Android emulator and SDK tools needed for
+verification, and requires at least 9 GiB available after image provisioning.
+It also disables emulator metrics explicitly. The owner's laptop and all
+build workflows are unaffected. Do not retry on a paid larger runner.
+
+The first ARM64 cloud compilation succeeded at commit 9706cf1
+(run 49392689198). The artifact passed build-time verification; physical
+ARM64 runtime remains untested. The original x86_64 build and this ARM64
+build refer to different commits, so they cannot jointly qualify for the
+same-commit candidate evidence gate. Cloud emulator startup and playback
+remain pending validation of the storage correction.
