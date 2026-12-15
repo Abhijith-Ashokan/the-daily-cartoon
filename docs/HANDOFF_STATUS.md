@@ -4,24 +4,25 @@
 
 The owner confirmed v0.0.1 acceptance and private publication. Started from clean main at `fa4e949`, equal to the accepted tag and locally cached origin/main. The archive, app, lockfiles, native configuration and memory guards are preserved. Phase A files are checkpointed locally on `codex/v0.0.2-feasibility`. See `git log -1 --oneline` and `git status --short --branch`.
 
-## CI reconciliation blocked on authentication
+## CI reconciled · 14 December 2026
 
-Owner reports GitHub CI merged at `c74f6e984b2089108ae6e1ce278966beb7ed28af` with `.github/workflows/ci.yml`. The sandbox could not write FETCH_HEAD. Host `GIT_TERMINAL_PROMPT=0 git fetch --no-tags origin main` failed with no cached HTTPS login. Retrying with the repository owner name found no password. No GitHub CLI login or loaded SSH identity was available and strict SSH host verification failed. No settings changed. Neither the commit nor workflow is present locally. The six new fixture tests run from `scripts/check.sh`. Workflow coverage is unverified. No paid resources used.
+The owner authenticated Git and fetched origin/main. Verified the full merge ID `c74f6e984b2089108ae6e1ce278966beb7ed28af`. The only new path since the tag was [the workflow](../.github/workflows/ci.yml). Fast-forwarded local main and merged it into the feasibility branch at `f7e55a9`, preserving `927d790` and both histories. No conflicts, reset, push or tag change. The earlier credential blocker is resolved.
 
-After an authenticated fetch, inspect the exact diff, verify ancestry and preserve the existing workflow. With a clean checkpoint and no unexpected main changes, fast-forward main and merge that history into the feasibility branch. Run the existing CI commands locally and check that fixture tests execute, extending the existing job if needed. No reset, rebase, force-push or tag update.
+The existing job invokes `bash scripts/check.sh`. Extended coverage through that entry point with disposable host fixtures, a check of the probe manifests and syntax checks for the AVD runner and preparation script. The workflow file and runner allocation are unchanged. Validated commands on the prepared local host, including the independent QA frozen install and the app frozen install in a clean temporary directory. No hosted job was dispatched.
 
 ```sh
-git fetch --no-tags origin main
-git merge-base --is-ancestor c74f6e984b2089108ae6e1ce278966beb7ed28af origin/main
-git diff --stat main..origin/main
-git show origin/main:.github/workflows/ci.yml
+git merge-base --is-ancestor 927d790 HEAD
+git merge-base --is-ancestor c74f6e984b2089108ae6e1ce278966beb7ed28af HEAD
+git diff --exit-code origin/main -- .github/workflows/ci.yml
+git diff --exit-code v0.0.1 -- tv-app scripts/qa
+git status --short --branch
 ```
 
 ## Current evidence
 
 | Check | Result |
 |---|---|
-| Host | `./scripts/check.sh` passed two full synthetic decodes, 6 host tests, 7 transport and 7 simulated component tests, ESLint and isolated type check. Full `pnpm run typecheck` and `pnpm run lint` passed with installed dependencies. No new dependency resolution. |
+| Host | `./scripts/check.sh` passed two full synthetic decodes, 6 host storage tests, one probe manifest check, 7 transport and 7 simulated component tests, ESLint and isolated type check. Full `pnpm run typecheck` and `pnpm run lint` passed with the pinned dependencies. Both app type checks and the Expo compatibility check passed. The clean install reused 464 packages with zero downloads and a byte-identical lock. |
 | Source and archive | Installed and generated Android and tvOS markers, Bash syntax, Python compilation, whitespace, both unchanged locks, ignored outputs, APK signature, SHA256SUMS, build comparison and embedded fixtures passed. |
 | Android TV | Final read-only API 36 Google TV probe exited 0. Virtual FAT32 removable volume, MediaStore owned-video rename/move, native inspection, thumbnail, bounded ADB-forwarded test writes, scoped expo-video playback, paused seek, resume, Back, revoked access error and virtual eject/remount observed. Managed AVD and ADB stopped. |
 | Android blockers | **No working system tree picker** on this image. No persisted grant proof, portable recovery in the app, actual USB, LAN, ARM build, audible output, physical remote, long session or installed-library offline acceptance. |
@@ -29,7 +30,7 @@ git show origin/main:.github/workflows/ci.yml
 
 Updated the root guidance, canonical documents, dedicated design proposals and [test matrix](TEST_PLAN.md). [Host fixtures](../scripts/feasibility/fixtures.py) are independent of TDC. The [AVD harness](../scripts/feasibility/avd.py), helper and preparation script are test-only. Test APKs, SD images and screenshots remain ignored. No personal media or physical drive used.
 
-**Next gate** · Resolve CI access independently. Obtain explicit owner decisions on qualified TVs and pickerless support, core and persistence choices, recovery scope, physical test authorization and network trust before implementing the library. Existing v0.0.1 limitations follow for provenance.
+**Next gate** · Obtain explicit owner decisions on qualified TVs and pickerless support, core and persistence choices, recovery scope, physical test authorization and network trust before implementing the library. Existing v0.0.1 limitations follow for provenance.
 
 ## Historical v0.0.1 evidence
 

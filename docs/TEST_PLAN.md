@@ -21,9 +21,13 @@ See [measured results](FEASIBILITY_V0.0.2.md) and [commands](ENVIRONMENT.md#phas
 | Physical USB and LAN | Blocked | Record manufacturer, model, firmware, port current, filesystem, write and seek results, remote input and optional paired LAN session separately. |
 | Apple TV | Generated target markers pass, native build and runtime blocked on Linux | Connected-mode milestone on Mac, simulator and physical TV. |
 
+## Source CI
+
+The [existing workflow](../.github/workflows/ci.yml) runs the full app check, independent frozen QA install and `bash scripts/check.sh`. Keep fast synthetic checks there. The manifest test requires distinct package identities, no shared UID, backup disabled, only INTERNET on the owner, no observer permissions and a non-exported provider. XML and syntax checks do not build APKs or establish OS enforcement. Repeat native tests separately using the [runbook](ENVIRONMENT.md#phase-a-probe-runbook).
+
 ## Foundation checks
 
-From the repository root, `./scripts/check.sh` runs media generation and verification, six disposable host tests, the seven Node transport cases, seven simulated component cases, ESLint and strict checking of playback.ts. The independent JS DOM harness transpiles the actual TSX, substitutes React Native and Expo bindings and invokes focus, input and player callbacks. It lacks layout, platform types, a real remote and a decoder. Run the full app check separately with `./scripts/check-app.sh`.
+From the repository root, `./scripts/check.sh` runs media generation and verification, six disposable host storage tests, the probe manifest permission check, AVD runner and preparation script syntax checks, the seven Node transport cases, seven simulated component cases, ESLint and strict checking of playback.ts. The independent JS DOM harness transpiles the actual TSX, substitutes React Native and Expo bindings and invokes focus, input and player callbacks. It lacks layout, platform types, a real remote and a decoder. Run the full app check separately with `./scripts/check-app.sh`.
 
 ## Native protocol · repeat on Android TV and tvOS
 

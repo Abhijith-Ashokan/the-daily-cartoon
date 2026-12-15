@@ -156,15 +156,22 @@ def playback(out):
     tv.verify_offline(SERIAL)
 
 
-def detach():
+def recovery():
+    # Discard all process state, retaining only this app's private fixture references.
+    shell("am", "force-stop", PROBE)
+    require(PROBE not in shell("ps", "-A", "-o", "NAME").splitlines(), "helper still running")
+    activity("restart")
     # Only the single synthetic SD image on our read-only emulator. No USB passthrough.
     public = shell("sm", "list-volumes", "public").splitlines()
     require(len(public) == 1 and len(shell("sm", "list-disks").splitlines()) == 1, "unexpected volume count")
     volume = public[0].split()[0]
     require(re.fullmatch(r"public:[0-9]+,[0-9]+", volume) and " mounted " in public[0], "unexpected SD")
+    activity("hold")
+    require("open stage synced=65536" in adb("logcat", "-d", "TDCSpike:I", "*:S"),
+            "expected one durable stage chunk before eject")
     for command, state in (("unmount", "unmounted"), ("mount", "mounted")):
-        shell("sm", command, volume)
-        for _ in range(10):
+        adb("shell", "sm", command, volume, timeout=60)
+        for _ in range(60):
             if volume + " " + state + " " in shell("sm", "list-volumes", "public"):
                 break
             time.sleep(0.5)
@@ -172,6 +179,9 @@ def detach():
             sys.exit("SD " + command + " inconclusive")
         print("virtual SD", state)
         activity("inspect")
+        activity("detached" if command == "unmount" else "remount")
+    activity("observe")
+    time.sleep(1)
 
 
 def run(out):
@@ -209,7 +219,7 @@ def run(out):
                             "android.intent.action." + action, *([] if action.endswith("TREE") else ["-t", "video/mp4"])))
     for package in ("documentsui", "externalstorage", "providers.media"):
         print(package, shell("pm", "list", "packages", package))
-    for name in ("probe", "player"):
+    for name in ("probe", "observer", "player"):
         require("Success" in adb("install", "-r", str(out / (name + ".apk")), timeout=90), "install failed")
     try:
         activity("tree")
@@ -222,7 +232,7 @@ def run(out):
         try:
             playback(out)
         finally:
-            detach()
+            recovery()
     finally:
         log = adb("logcat", "-d", "-v", "brief", "TDCSpike:I", "*:S")
         print(log)
@@ -234,12 +244,25 @@ def run(out):
                          "ExoPlaybackException", "NullPointerException", "IllegalStateException"):
                 if kind in errors:
                     print("player log contains", kind)
+    for marker in ("sink removable=true", "MediaStore updated=1 renamed and moved=true",
+                   "remounted partial bytes=", "ready count=2"):
+        require(marker in log, "Missing AVD evidence: " + marker)
+    for label in ("video", "downloadsJson", "downloadsVideo", "moviesJson"):
+        if label != "video" and label + " write failed " in log:
+            print("unsupported write:", label)
+            continue
+        if label != "video":
+            require(label + " expected folder=true" in log, "unexpected placement for " + label)
+        for marker in (f"restart {label} digest=true", f"detached {label} unavailable",
+                       f"remount {label} digest=true", f"observer {label} unavailable"):
+            require(marker in log, "Missing AVD evidence: " + marker)
 
 
 if __name__ == "__main__":
     require(len(sys.argv) == 2 and re.fullmatch(r"phase-a\.[a-zA-Z0-9]{8}", sys.argv[1]), "expected prepare.sh output name")
     work = Path(".local") / sys.argv[1]
-    require(all((work / f).is_file() for f in ("card.img", "probe.apk", "player.apk")), "missing probe inputs")
+    require(all((work / f).is_file() for f in ("card.img", "probe.apk", "observer.apk", "player.apk")),
+            "missing probe inputs")
     require(not tv.owned("emulator") and not tv.owned("adb"), "stop existing test first")
     try:
         run(work)

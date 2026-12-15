@@ -11,8 +11,29 @@ import sys
 import tempfile
 import unittest
 from uuid import uuid4
+from xml.etree import ElementTree
 
 CLIP = Path("tv-app/assets/generated/bay.mp4")
+
+
+class ProbeScopeTests(unittest.TestCase):
+    """Keep the two fixture packages independent and their access minimal."""
+
+    def test_probe_permissions(self):
+        android = "{http://schemas.android.com/apk/res/android}"
+        owner = ElementTree.parse(Path(__file__).with_name("AndroidManifest.xml")).getroot()
+        observer = ElementTree.parse(Path(__file__).with_name("ObserverManifest.xml")).getroot()
+        self.assertNotEqual(owner.get("package"), observer.get("package"))
+        for manifest, allowed in ((owner, {"android.permission.INTERNET"}), (observer, set())):
+            self.assertIsNone(manifest.get(android + "sharedUserId"))
+            permissions = {entry.get(android + "name") for entry in manifest
+                           if entry.tag.startswith("uses-permission")}
+            self.assertEqual(permissions, allowed)
+            self.assertEqual(manifest.find("application").get(android + "allowBackup"), "false")
+        self.assertEqual(observer.findall("application/provider"), [])
+        provider, = owner.findall("application/provider")
+        self.assertEqual(provider.get(android + "exported"), "false")
+        self.assertEqual(provider.get(android + "grantUriPermissions"), "true")
 
 
 def digest(path):

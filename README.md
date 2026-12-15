@@ -28,7 +28,7 @@ From the repository root with Node 24.24.0, pnpm 11.25.0, Python 3 and FFmpeg wi
 ./scripts/check.sh
 ```
 
-With the QA dependencies already installed, only the second command is needed. It regenerates two small clips, probes and decodes each one, runs six disposable storage experiments, Node tests and a simulated React render, lints the TV code and type-checks its transport logic. For the seven dependency-free checks alone run `node tv-app/tests/playback.test.mts`. No browser or TV emulator is needed.
+With the QA dependencies already installed, only the second command is needed. It regenerates two small clips, probes and decodes each one, checks the probe manifests and scripts, runs six disposable storage experiments, Node tests and a simulated React render, lints the TV code and type-checks its transport logic. For the seven dependency-free checks alone run `node tv-app/tests/playback.test.mts`. No browser or TV emulator is needed.
 
 ## Run on a TV development target
 

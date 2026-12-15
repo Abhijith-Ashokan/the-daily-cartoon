@@ -26,10 +26,12 @@ public class Spike extends Activity {
     static final String TAG = "TDCSpike";
     static final int READ = Intent.FLAG_GRANT_READ_URI_PERMISSION;
     static final int CHUNK = 65536;
+    static final String[] ROWS = {"video", "moviesJson", "downloadsJson", "downloadsVideo"};
     private volatile ServerSocket listener;
     private volatile Socket active;
 
     static volatile File verifiedClip;
+    static FileOutputStream interrupted;
 
     static File volume(Context c) {
         File[] dirs = c.getExternalFilesDirs(null);
@@ -37,13 +39,54 @@ public class Spike extends Activity {
             if (dir != null && Environment.isExternalStorageRemovable(dir)
                     && Environment.MEDIA_MOUNTED.equals(Environment.getExternalStorageState(dir))) return dir;
         }
-        if (dirs[0] == null) throw new IllegalStateException();
-        return dirs[0];
+        throw new IllegalStateException("No mounted removable fixture volume");
     }
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         String action = getIntent().getAction();
+        if ("hold".equals(action)) {
+            try {
+                File part = new File(volume(this), "stage/eject.partial");
+                if (!part.createNewFile()) throw new IOException();
+                interrupted = new FileOutputStream(part);
+                interrupted.write(new byte[CHUNK]);
+                interrupted.getFD().sync();
+                Log.i(TAG, "open stage synced=" + CHUNK);
+            } catch (IOException e) { Log.i(TAG, "stage open failed " + e.getClass().getSimpleName()); }
+            return;
+        }
+        if ("detached".equals(action)) {
+            if (interrupted == null) {
+                Log.i(TAG, "writer state lost");
+            } else {
+                try (FileOutputStream out = interrupted) {
+                    out.write(new byte[CHUNK]);
+                    out.getFD().sync();
+                    Log.i(TAG, "detached write synced");
+                } catch (IOException e) {
+                    Log.i(TAG, "detached write failed " + e.getClass().getSimpleName());
+                } finally { interrupted = null; }
+            }
+        }
+        if ("remount".equals(action)) {
+            File root = volume(this);
+            File part = new File(root, "stage/eject.partial");
+            Log.i(TAG, "remounted partial bytes=" + (part.exists() ? part.length() : -1)
+                    + " ready count=" + new File(root, "ready").list().length);
+        }
+        if ("restart".equals(action) || "remount".equals(action) || "detached".equals(action)) {
+            checkRows(this, getSharedPreferences("rows", MODE_PRIVATE).getAll(), action);
+            return;
+        }
+        if ("observe".equals(action)) {
+            Intent test = new Intent().setClassName("local.tdc.observer", Observer.class.getName());
+            // String extras only. No ClipData, URI grants or shared user ID.
+            getSharedPreferences("rows", MODE_PRIVATE).getAll().forEach((key, value) ->
+                    test.putExtra(key, value.toString()));
+            startActivity(test);
+            return;
+        }
         if ("media".equals(action)) {
             try { mediaStore(); }
             catch (Exception e) { Log.i(TAG, "media failed " + e.getClass().getSimpleName()); }
@@ -106,6 +149,87 @@ public class Spike extends Activity {
             Log.i(TAG, "MediaStore updated=" + updated + " renamed and moved=" +
                 (c.moveToFirst() && c.getString(0).equals(values.getAsString(MediaStore.MediaColumns.DISPLAY_NAME))
                  && c.getString(1).equals("Movies/ProbeB/") && c.getLong(2) == verifiedClip.length()));
+        }
+        try (InputStream input = new FileInputStream(verifiedClip)) {
+            remember("video", row, digest(input));
+        }
+        String volumeName = v.getMediaStoreVolumeName();
+        extraRow("moviesJson", MediaStore.Files.getContentUri(volumeName), "Movies/ProbeB", false);
+        Uri downloads = MediaStore.Downloads.getContentUri(volumeName);
+        extraRow("downloadsJson", downloads, "Download/Probe", false);
+        extraRow("downloadsVideo", downloads, "Download/Probe", true);
+    }
+
+    void extraRow(String label, Uri collection, String folder, boolean video) {
+        ContentResolver resolver = getContentResolver();
+        ContentValues values = new ContentValues();
+        values.put(MediaStore.MediaColumns.DISPLAY_NAME,
+                "fixture-" + UUID.randomUUID() + (video ? ".mp4" : ".json"));
+        values.put(MediaStore.MediaColumns.RELATIVE_PATH, folder);
+        values.put(MediaStore.MediaColumns.MIME_TYPE, video ? "video/mp4" : "application/json");
+        values.put(MediaStore.MediaColumns.IS_PENDING, 1);
+        byte[] bytes = "{\"synthetic\":true}".getBytes(StandardCharsets.UTF_8);
+        try {
+            Uri row = resolver.insert(collection, values);
+            if (row == null) throw new IOException();
+            try (InputStream source = video ? new FileInputStream(verifiedClip) : new ByteArrayInputStream(bytes);
+                    OutputStream out = resolver.openOutputStream(row)) {
+                source.transferTo(out);
+            }
+            values.clear();
+            values.put(MediaStore.MediaColumns.IS_PENDING, 0);
+            if (resolver.update(row, values, null, null) != 1) throw new IOException();
+            try (Cursor c = resolver.query(row, new String[]{MediaStore.MediaColumns.RELATIVE_PATH},
+                    null, null, null)) {
+                Log.i(TAG, label + " expected folder=" +
+                        (c != null && c.moveToFirst() && (folder + "/").equals(c.getString(0))));
+            }
+            try (InputStream source = video ? new FileInputStream(verifiedClip) : new ByteArrayInputStream(bytes)) {
+                remember(label, row, digest(source));
+            }
+        } catch (Exception e) {
+            Log.i(TAG, label + " write failed " + e.getClass().getSimpleName());
+        }
+    }
+
+    static String digest(InputStream input) throws Exception {
+        MessageDigest hash = MessageDigest.getInstance("SHA-256");
+        byte[] buffer = new byte[CHUNK];
+        for (int n; (n = input.read(buffer)) != -1;) hash.update(buffer, 0, n);
+        return java.util.Base64.getEncoder().encodeToString(hash.digest());
+    }
+
+    void remember(String label, Uri uri, String expected) throws IOException {
+        if (!getSharedPreferences("rows", MODE_PRIVATE).edit().putString(label, uri.toString())
+                .putString(label + "Digest", expected).commit()) throw new IOException();
+    }
+
+    static void checkRows(Context context, java.util.Map<String, ?> records, String stage) {
+        for (String label : ROWS) {
+            if (!records.containsKey(label)) continue;
+            Uri row = Uri.parse((String)records.get(label));
+            if (!"content".equals(row.getScheme()) || !"media".equals(row.getAuthority())) continue;
+            try (InputStream in = context.getContentResolver().openInputStream(row)) {
+                Log.i(TAG, stage + " " + label + " digest=" +
+                        digest(in).equals(records.get(label + "Digest")));
+            } catch (Exception e) {
+                Log.i(TAG, stage + " " + label + " unavailable " + e.getClass().getSimpleName());
+            }
+        }
+    }
+
+    // Same test code, distinct package without media permissions. No uninstall required.
+    public static class Observer extends Activity {
+        @Override public void onCreate(Bundle state) {
+            super.onCreate(state);
+            java.util.Map<String, String> rows = new java.util.HashMap<>();
+            for (String key : ROWS) {
+                if (!getIntent().hasExtra(key)) continue;
+                rows.put(key, getIntent().getStringExtra(key));
+                rows.put(key + "Digest", getIntent().getStringExtra(key + "Digest"));
+            }
+            checkRows(this, rows, "observer");
+            finish();
         }
     }
 

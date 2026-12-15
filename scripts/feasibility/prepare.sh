@@ -18,6 +18,9 @@ d8 --lib "$sdk" --min-api 36 --output "$out" "$out"/classes/local/tdc/spike/*.cl
 aapt2 link -I "$sdk" --manifest "$src/AndroidManifest.xml" --min-sdk-version 36 \
   --target-sdk-version 36 -o "$out/probe.zip"
 (cd "$out" && zip -q probe.zip classes.dex)
+aapt2 link -I "$sdk" --manifest "$src/ObserverManifest.xml" --min-sdk-version 36 \
+  --target-sdk-version 36 -o "$out/observer.zip"
+(cd "$out" && zip -q observer.zip classes.dex)
 # Change only the first synthetic source in an isolated JS bundle. Keep Metro
 # resolution in the project root and write nothing to the native project.
 (
@@ -38,7 +41,7 @@ JS
   cd "$out"
   cp "$archive/$artifact" player.zip
   zip -q -0 player.zip assets/index.android.bundle
-  for name in probe player; do
+  for name in probe observer player; do
     zipalign -P 16 4 "$name.zip" "$name.aligned"
     # Public Android template debug key only.
     printf '%s\n' android | apksigner sign --ks "$root/tv-app/android/app/debug.keystore" \
