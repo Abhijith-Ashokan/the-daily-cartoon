@@ -2,11 +2,11 @@
 
 A private TV app for a small daily selection of household videos. Today's programmes can be watched as often as the child likes. The name is provisional.
 
-**v0.0.1 · Android foundation provisionally accepted, release awaiting review** — one shared Android TV and Apple TV experiment. Two generated scenes, a remote-first home row and an instrumented player. Everything is local. No server, scheduling, accounts or real household media.
+**v0.0.2 · Phase A awaiting owner review.** Target standalone Android TV / Google TV with a parent-managed portable library and no required network. Apple TV follows in connected mode. The [feasibility report](docs/FEASIBILITY_V0.0.2.md) records a working virtual-card playback and transfer test, a failed TV folder picker and decisions needed before implementation. Physical USB compatibility remains unverified.
 
-Start with [the handoff status](docs/HANDOFF_STATUS.md) for actual results, [environment](docs/ENVIRONMENT.md) for pins and setup, and [test plan](docs/TEST_PLAN.md) for what still requires a TV.
+The accepted, privately published v0.0.1 application is still the runnable product probe. It contains two generated scenes, remote focus and a native player. No managed library, progression, scheduler, server or administration is installed. See the [handoff](docs/HANDOFF_STATUS.md), [runbook](docs/ENVIRONMENT.md#phase-a-probe-runbook), [test status](docs/TEST_PLAN.md) and [historical release review](docs/RELEASE_READINESS.md).
 
-See [release readiness and privacy findings](docs/RELEASE_READINESS.md) before considering private publication. Physical remotes, audible output, extended stability and tvOS compilation and runtime are deferred. Publication requires final acceptance and separate approval.
+[GitHub Actions acceptance and archived evidence](docs/CLOUD_BUILDS.md) cover the December 14 fixture app on private main. Both Android ABIs compiled. Google TV ran the x86_64 build. See the [separate local experiments](docs/FEASIBILITY_V0.0.2.md) for managed storage.
 
 ## Standalone Android TV workflow
 
@@ -30,7 +30,7 @@ From the repository root with Node 24.24.0, pnpm 11.25.0, Python 3 and FFmpeg wi
 ./scripts/check.sh
 ```
 
-With the QA dependencies already installed, only the second command is needed. It regenerates two small clips, probes and decodes each one, runs Node tests and a simulated React render, lints the TV code and type-checks its transport logic. For the seven dependency-free checks alone run `node tv-app/tests/playback.test.mts`. No browser or TV emulator is needed.
+With the QA dependencies already installed, only the second command is needed. It regenerates two small clips, probes and decodes each one, checks the probe manifests and scripts, runs six disposable storage experiments, Node tests and a simulated React render, lints the TV code and type-checks its transport logic. For the seven dependency-free checks alone run `node tv-app/tests/playback.test.mts`. No browser or TV emulator is needed.
 
 ## Run on a TV development target
 
@@ -41,6 +41,7 @@ Navigate with Left/Right and Select. On the player, choose rewind, Play/Pause, f
 ## Repository
 
 - [Product](docs/PRODUCT_SPEC.md), [architecture](docs/ARCHITECTURE.md), [decisions](docs/DECISIONS.md), [roadmap](docs/DEVELOPMENT_PLAN.md)
+- [Review plan](docs/V0.0.2_IMPLEMENTATION_PLAN.md), [storage](docs/MANAGED_STORAGE_SPEC.md), [library recovery](docs/LIBRARY_FORMAT.md), [security](docs/SECURITY_MODEL.md)
 - [Agent instructions](AGENTS.md), [original brief](docs/INITIAL_HANDOFF.md), [changes](CHANGELOG.md)
 - [Fixture instructions](test-media/README.md), shared client in `tv-app/`, offline checks in `scripts/qa/`
 

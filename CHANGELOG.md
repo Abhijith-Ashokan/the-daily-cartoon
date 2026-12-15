@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased · v0.0.2 Phase A · 2026-12-15
+
+- Drafted a separate manual Google TV storage experiment locally after approval. Added 19 offline harness checks, isolated signed helper preparation, three interruption boundaries and explicit PASS, FAIL and BLOCKED reporting. [Review and limits](docs/PHASE_A_CLOUD_PROPOSAL.md). No remote execution.
+- Added three offline FAT32 probes for preseeded media and JSON, interrupted staging and verified recovery. Recorded the [manual cloud proposal](docs/PHASE_A_CLOUD_PROPOSAL.md) for owner review. No workflow created or dispatched.
+- Integrated the [accepted cloud workflows](docs/CLOUD_BUILDS.md) through PR #8 with the preserved local feasibility history. Archived and verified the candidate report, playback evidence and both cloud test builds outside tracked source. The v0.0.1 archive and tag remain unchanged.
+- Confirmed app-owned MP4 and JSON coexistence under Downloads on virtual removable storage. Documented denied non-owner reads, process loss during virtual eject and checksum recovery after remount. Added checks for synthetic helper permission scope, restart and reinstall behavior.
+- Retained the architecture review gate. No production storage changes or cloud jobs.
+
+## Unreleased · v0.0.2 Phase A · 2026-12-14
+
+- Recorded owner acceptance and private publication of v0.0.1. Reconciled the standalone Android TV direction with the original server-first brief.
+- Added six disposable host checks to the local suite and isolated Google TV virtual-card, scoped playback and loopback transfer probes. No change to the client or locks.
+- Documented the failed directory picker, hardware and security limits, proposed storage and recovery contracts and [owner review gate](docs/FEASIBILITY_V0.0.2.md). Phase B remains on hold. Earlier status entries are historical.
+
 ## v0.0.1 · 2026-12-14 · feasibility review, untagged
 
 - Established local Git metadata, project instructions, canonical specification, proposed architecture, decisions, roadmap and verification records.

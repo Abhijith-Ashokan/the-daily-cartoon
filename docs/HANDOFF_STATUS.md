@@ -1,6 +1,48 @@
-# v0.0.1 · release readiness · 14 December 2026
+# v0.0.2 Phase A · 15 December 2026
 
-**Android TV foundation provisionally accepted. Standalone verification passed.** Await final milestone acceptance and separate publication approval. No remote, tag, push or v0.0.2 work.
+**Owner review gate.** [Findings and required decisions](FEASIBILITY_V0.0.2.md) · [architecture reconciliation](ADR_STANDALONE_ARCHITECTURE.md) · [next plan](V0.0.2_IMPLEMENTATION_PLAN.md) · [commands](ENVIRONMENT.md#phase-a-probe-runbook). No Phase B implementation, external server, new SDK, production listener, scheduling or progression. No tag or push.
+
+The owner confirmed v0.0.1 acceptance and private publication. Started from clean main at `fa4e949`, equal to the accepted tag and locally cached origin/main. The archive, app, lockfiles, native configuration and memory guards are preserved. Phase A files are checkpointed locally on `codex/v0.0.2-feasibility`. See `git log -1 --oneline` and `git status --short --branch`.
+
+## Private main and evidence reconciled · 15 December 2026
+
+GitHub reported the repository private with default branch main. After PR #1 was merged locally at `f7e55a9`, fetched `origin main` with `--no-tags` and confirmed PRs #2–#8 through `56a17daef61a42a5478d3723dd509d58f014a22a`. Saved the in-flight probes at `e5332c3`, fast-forwarded main and merged it into the feasibility branch at `9403948`. Both parents and original checkpoint `927d790` remain reachable. No conflicts or lost changes. Verified all four workflows match the accepted main, and laptop ADB, AVD controls and the accepted tag remain unchanged.
+
+[Cloud acceptance, exact runs and archive inventory](CLOUD_BUILDS.md) covers the owner's December 14 acceptance. Preserved original archives 16814988481, 16814921930, 16814032716 and 16813911958 with metadata and checksums outside source control. Verified four GitHub archive digests, ZIP integrity, both APK hashes against the candidate and the exact x86_64 playback linkage. No workflow was dispatched. Routine tests run through existing scripts. No publication or paid work.
+
+```sh
+git merge-base --is-ancestor e5332c3 HEAD
+git merge-base --is-ancestor 56a17daef61a42a5478d3723dd509d58f014a22a HEAD
+git diff --exit-code 56a17da -- .github/workflows scripts/build-tv.sh scripts/verify_apk.py scripts/test_verify_apk.py
+git diff --exit-code v0.0.1 -- tv-app scripts/qa scripts/android-tv.sh scripts/tv_device.py scripts/test-tv.sh scripts/tv-env.sh scripts/stop-tv.sh
+(cd builds/cloud-acceptance/2026-12-14-56a17da && sha256sum -c SHA256SUMS)
+git status --short --branch
+```
+
+## Phase A continuation · 15 December 2026
+
+Reconciliation accepted. Checkpoints `2f11ebe` and `aa5e66a` retained. The owner approved a local draft only. [Workflow and security review](PHASE_A_CLOUD_PROPOSAL.md) · [commands](ENVIRONMENT.md#cloud-draft-offline-checks). **50 automated host tests passed**, plus independent packaging, signer, JVM replay, workflow lint and archive checks. No push, dispatch or Phase B work. The five guest investigations await separate authorization for publication and execution. The accepted playback job checks out its exact build source and cannot run unpublished probes. The verified build artifact was available at inspection and expires on December 21 at 22:01:15 UTC. Recheck availability and free allowances before any separately authorized run.
+
+The unchanged laptop guard stopped a later preflight at 2,320 MiB available. The [offline FAT32 checks](ENVIRONMENT.md#offline-fat32-probes) passed all three cases in addition to the 28 source and ABI tests. Full types, lint, local APK and saved cloud checksums passed again. No additional Android result. [Findings and limitations](FEASIBILITY_V0.0.2.md) distinguish host decoding, staged-file recovery and virtual Android unmount evidence from TV authorization, reinstalls and physical USB.
+
+## Current evidence
+
+| Check | Result |
+|---|---|
+| Host | `./scripts/check.sh` passed two full synthetic decodes, 6 host storage tests, one probe manifest check, 7 transport and 7 simulated component tests, ESLint and isolated type check. All 7 ABI verifier cases passed separately. Full `pnpm run typecheck` and `pnpm run lint` passed with the pinned dependencies. Both app type checks and the Expo compatibility check passed. The clean install reused 464 packages with zero downloads and a byte-identical lock. |
+| Source and archive | Installed and generated Android and tvOS markers, Bash syntax, Python compilation, whitespace, both unchanged locks, ignored outputs, APK signature, SHA256SUMS, build comparison and embedded fixtures passed. |
+| Android TV | Read-only API 36 Google TV storage run phase-a.SteIJunC exited 0. Virtual FAT32 removable volume, MediaStore owned-video rename/move, native inspection, thumbnail, bounded ADB-forwarded test writes, scoped expo-video playback, paused seek, resume, Back, revoked access error and virtual eject/remount observed. Owned MP4 and JSON coexisted under Downloads and reopened after restart and remount. A second package without grants was denied. An open write lost process state on eject and left a 64 KiB partial. Managed AVD and ADB stopped. |
+| Next experiment · blocked | Single-video grant and reinstall helpers compiled and signed in `phase-a.zZf3EMdR`. Host KVM available. Preflight exited 1 at 2,853 and 2,851 MiB. No new runtime evidence for these cases. No emulator launched. |
+| Android blockers | **No working system tree picker** on this image. No persistent directory authorization, portable recovery in the app, actual USB, LAN, physical ARM64 runtime, audible output, physical remote, long session or installed-library offline acceptance. |
+| Apple TV | Generated target markers only. Native compilation and runtime still blocked on Linux. Later platforms untested. |
+
+Updated the root guidance, canonical documents, dedicated design proposals and [test matrix](TEST_PLAN.md). [Host fixtures](../scripts/feasibility/fixtures.py) are independent of TDC. The [AVD harness](../scripts/feasibility/avd.py), helper and preparation script are test-only. Test APKs, SD images and screenshots remain ignored. No personal media or physical drive used.
+
+**Resume Phase A** after review of the cloud proposal or with the prepared local run under the [existing guard](ENVIRONMENT.md#phase-a-probe-runbook) once at least 3,072 MiB is available. Record the single-item offer, process restart, disposable helper reinstalls and discovery results separately from the December 14 evidence. Keep the existing tree-picker failure open.
+
+**Next gate** · Obtain explicit owner decisions on qualified TVs and pickerless support, core and persistence choices, recovery scope, physical test authorization and network trust before implementing the library. Existing v0.0.1 limitations follow for provenance.
+
+## Historical v0.0.1 evidence
 
 ## Standalone release candidate
 
@@ -56,5 +98,3 @@ The current checkout already contains the local toolchain and AVD. Do not recrea
 ## Review and publication
 
 The [release audit](RELEASE_READINESS.md#privacy-review) expands the [earlier checks](evidence/app-check.txt) to the proposed release tree and history. No suspected credentials, third-party media or build artifacts were found in the candidate. **Earlier commits retain the owner name, local username, paths and GitHub noreply identity.** Redactions in the current files do not remove historical disclosures to anyone given repository access. Do not rewrite history.
-
-Present the validation report and these limitations for owner review. Complete the [final publication checks](TEST_PLAN.md#publication-review) on the accepted candidate. After acceptance request separate final approval for private repository creation, tagging and push per the [milestone plan](DEVELOPMENT_PLAN.md#final-v001-gate). No GitHub operation has been performed. Do not start v0.0.2.

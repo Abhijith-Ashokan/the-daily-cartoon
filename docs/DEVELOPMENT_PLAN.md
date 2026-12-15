@@ -1,21 +1,24 @@
 # Milestones and gates
 
-| Version | Scope | Gate | Current state |
-|---|---|---|---|
-| v0.0.1 | Foundation and TV feasibility | Native evidence, validation report, owner acceptance and separately approved private publication | Standalone Android emulator checks passed. Provisional acceptance, pending final review and publication approval. |
-| v0.0.2 | Media server | Scan authorized fixtures, stable metadata, protected streaming, MIME and Range tests including denial cases | Not started |
-| v0.0.3 | Progression | Fake-clock coverage, immutable first completion, cooldown, ordered unlock and restart tests | Not started |
-| v0.0.4 | Scheduler | Atomic persisted lineup, limits, rerun fairness, DST, concurrency and no accumulation | Not started |
-| v0.0.5 | Shared TV integration | Real API, remote home, player, authorized channel switching, empty and error states, no leakage | Not started |
-| v0.0.6 | Parent dashboard | Authenticated setup and policy, history, progression override/reset, device pairing/revocation, status | Not started |
-| v0.1.0 | Integrated MVP | Local install, offline LAN operation, automated suites, native and physical tests on both platforms | Not started |
+Owner's revised sequence. Scope describes goals. [Handoff](HANDOFF_STATUS.md) and the [Phase A report](FEASIBILITY_V0.0.2.md) describe measured results.
 
-Review [actual evidence](HANDOFF_STATUS.md) before changing milestones. See the [release report](RELEASE_READINESS.md) for standalone Android verification and the owner-deferred checks. Do not mark the shared stack proven until both runtime passes exist.
+| Version | Scope and next gate |
+|---|---|
+| v0.0.1 | Foundation accepted and privately published per owner. Preserve tag, history, APK and [release evidence](RELEASE_READINESS.md). Audio, physical remote, stability and native tvOS remain open. |
+| v0.0.2 | Managed storage and media library. **Stop after feasibility and architecture review materials.** Explicit approval before [Phase B](V0.0.2_IMPLEMENTATION_PLAN.md), separate validation before release. |
+| v0.0.3 | Progression. Test independent order, immutable first completion, cooldown, gaps, replays and restart with an injected clock. |
+| v0.0.4 | Daily programming. Persist atomic lineups, test variety counts, fair reruns, DST, concurrency and no accumulation. |
+| v0.0.5 | Integrated TV experience. Remote navigation, authorized channels, playback, empty and error states, no leakage. |
+| v0.0.6 | PIN-protected administration, TDC Studio, secure optional LAN pairing and streaming transfers. Offline TV controls remain sufficient. |
+| v0.1.0 | Standalone Android TV / Google TV MVP. Validate household setup and offline operation with real portable drives, physical remotes, audio and stability per supported model. |
+| v0.1.x | Stabilization, optional external server and Apple TV integration. Test authenticated media and pairing, macOS build, simulator and physical clients independently. |
+| v0.2.0 | Samsung Tizen, LG webOS and Amazon Fire TV expansion subject to independent platform gates including separate Fire OS and Vega OS checks. |
+| v1.0.0 | Public release subject to security review, production readiness, certification and separate authorization. |
 
-## Final v0.0.1 gate
+## Accepted infrastructure · 14 December 2026
 
-1. Complete applicable acceptance tests. Report compilation and runtime separately for each platform. Identify any remaining limitations.
-2. Audit the final candidate and reachable history for credentials, personal information, copyrighted media and unnecessary files. Verify ignore rules and both dependency locks. Preserve all commits.
-3. Update README, decisions, tests, changelog and handoff. Present the commit ID, validation report and audit findings for owner review.
-4. Wait for milestone acceptance. Then request explicit final approval for repository creation, tagging and push. Acceptance alone does not authorize publication.
-5. Only after approval, create the empty **private** GitHub repository `Abhijith-Ashokan/the-daily-cartoon`. Verify visibility before uploading. Tag the accepted commit `v0.0.1`, push only `main` and that tag, and verify default branch, visibility and commit IDs. Stop for review before v0.0.2.
+[GitHub Actions through PR #8](CLOUD_BUILDS.md) is the accepted baseline for source checks, per-ABI manual test builds, exact x86_64 emulator playback and same-source candidate validation. Preserve the existing workflows and short retention. Prefer reusing matching evidence and avoid rerunning accepted jobs. These runs cover the foundation commit only. Phase A still requires review, and later managed storage changes need their own runtime evidence. ARM64 hardware, actual USB, household LAN, tvOS, production signing and public release remain independent gates.
+
+## Publication gate
+
+Recheck the exact candidate, history, ignored artifacts, locks, privacy findings and unresolved evidence. Preserve prior commitments and disclosures. Acceptance does not authorize tagging, pushing, repository operations or store submission. Seek separate explicit approval for each release action.

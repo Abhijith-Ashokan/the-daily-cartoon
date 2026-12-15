@@ -234,3 +234,146 @@ pnpm run tvos
 Set TV_SCHEME and TV_UDID from the generated workspace and available Apple TV simulator list. Confirm the scheme is for tvOS and select the same simulator for the launch. Inspect the Podfile, deployment target, linked expo-video module, Hermes and React Native TV framework slices. Check real Select and Menu behavior, preferred focus after buffering, media key down/up variations, local MP4 loading and seek/end events. Physical Apple TV testing requires an appropriate signing setup and real remote. No cloud account, purchase or signing action has been initiated.
 
 Generated directories must be reviewed before regeneration. Do not use destructive clean prebuild on a tree with unreviewed changes.
+
+## Accepted GitHub Actions environment
+
+Use [cloud build operations and archived evidence](CLOUD_BUILDS.md) for all four workflows, exact run IDs, retention and current limitations. The private main baseline is `56a17da`. Prefer existing cloud artifacts or a justified manual native job for available source within free allowances. No cloud job can validate unpublished local probes. Do not duplicate acceptance or publish to initiate testing.
+
+The hosted Google TV job uses KVM, SwiftShader, one ADB server on 5037 and four consecutive readiness successes before installation. Its disk reclamation and KVM changes are for disposable hosted Linux runners only. The laptop uses the isolated ADB server on 5041, emulator console 5580, serial tasks and the 3 GiB launch check. Leave unrelated ADB instances intact. Local builds default to x86_64. The accepted scripts support a separate arm64-v8a build via TDC_ANDROID_ABI. Preserve existing build output first.
+
+On December 15 the CLI launcher for the system snap could not start in this session. The existing Git credential helper pointed to a working GitHub CLI executable. Used it for read-only API requests without displaying credentials. Downloaded GitHub artifact ZIPs by ID into the ignored directory and compared each with its artifact metadata digest. No CLI or system configuration changes. Verify locally with:
+
+```sh
+(cd builds/cloud-acceptance/2026-12-14-56a17da && sha256sum -c SHA256SUMS)
+(cd builds/v0.0.1/android-tv && sha256sum -c SHA256SUMS)
+```
+
+## Offline FAT32 probes
+
+These three standalone tests require no emulator or mount. From the project root on Ubuntu 26.04 amd64, use the existing SDK and synthetic fixtures. For the December 15 run the Ubuntu archive package matched the SHA-256 from the local APT index. It was extracted only in ignored project storage. The package is specific to this host. Do not copy it to a hosted runner.
+
+For a fresh setup, prepare the optional tool once in a new directory. On this checkout reuse the existing tool by setting `dest=.local/fat-probe.Ywne1JHG` instead.
+
+```bash
+set -euo pipefail
+dest=$(mktemp -d .local/fat-probe.XXXXXXXX)
+(
+  cd "$dest"
+  curl -q -fsSL --max-time 25 -o mtools.deb https://archive.ubuntu.com/ubuntu/pool/main/m/mtools/mtools_4.0.49-1_amd64.deb
+  echo '28edc5a0eee3f74a15135ec90ae2dee79270931df1d0c6415ab736b7eed46ad3  mtools.deb' | sha256sum -c -
+  dpkg-deb --extract mtools.deb tools
+)
+```
+
+Run serially with `dest` set above. Each case creates its own temporary 256 MiB FAT32 image. No device or external image argument is accepted.
+
+```bash
+(
+  set -euo pipefail
+  source scripts/tv-env.sh
+  export PATH="$PWD/${dest:?Select the local mtools folder}/tools/usr/bin:$PATH"
+  mcopy -V
+  python3 scripts/generate_media.py
+  python3 scripts/feasibility/fat_fixture.py
+)
+```
+
+Generated clips stay local. The tests use mtools on unmounted images, FFmpeg and temporary SQLite. Moving a closed backing file simulates a temporarily unavailable path between operations. See [evidence limits](FEASIBILITY_V0.0.2.md) and the [proposed separate cloud job](PHASE_A_CLOUD_PROPOSAL.md).
+
+## Phase A probe runbook
+
+Use the existing checkout from the project root. No cloud services or additional SDKs. The shell blocks below are separate so the TV operation lock is released between jobs. The local archive and generated targets are prerequisites for the native experiment only. Do not fetch or upload an APK.
+
+```bash
+git status --short --branch
+git rev-parse --git-dir
+git rev-parse HEAD origin/main 'v0.0.1^{commit}'
+git fsck --full
+git ls-files -ci --exclude-standard
+git diff --check
+(
+  set -euo pipefail
+  source scripts/tv-env.sh
+  node -v
+  pnpm -v
+  python3 -V
+  ./scripts/check.sh
+  python3 scripts/test_verify_apk.py
+  (cd tv-app && pnpm run typecheck && pnpm run lint)
+  python3 scripts/verify_tv.py --installed --android --tvos
+  python3 -m py_compile scripts/*.py scripts/feasibility/*.py
+  for f in scripts/*.sh scripts/feasibility/*.sh; do bash -n "$f"; done
+  (cd "$archive" && sha256sum -c SHA256SUMS)
+  check_apk "$archive/$artifact"
+  cmp "$archive/$artifact" "$apk"
+  aapt2 dump permissions "$archive/$artifact"
+  git diff --exit-code v0.0.1 -- tv-app/pnpm-lock.yaml scripts/qa/pnpm-lock.yaml
+  emulator -version
+  emulator -help-sdcard
+  emulator -help-usb-passthrough
+  ./scripts/android-tv.sh --check
+)
+```
+
+For the six storage cases and manifest check after generating synthetic clips, use `.venv/bin/python scripts/feasibility/fixtures.py`. On this laptop use Node 24.24.0, pnpm 11.25.0, isolated Python 3.14.4, JDK 17, SDK 37.0, build tools 37.0.0 and the existing API 36 Google TV image. The ordinary restricted shell lacks /dev/kvm. Use the approved host context for preflight, launch and shutdown. Never lower the 3,072 MiB available guard.
+
+```bash
+bash scripts/feasibility/prepare.sh
+# Set RUN to the fresh phase-a.XXXXXXXX basename printed by prepare.sh.
+(
+  set -euo pipefail
+  source scripts/tv-env.sh
+  export HOME="$local_dir/expo-home"
+  python3 -u scripts/feasibility/avd.py "${RUN:?Use the prepared basename}"
+)
+# Only if managed resources remain
+./scripts/stop-tv.sh
+```
+
+The December 15 helper APKs are already prepared. Both attempts stopped during preflight before guest startup. To resume on this checkout, skip preparation, set `RUN=phase-a.zZf3EMdR` and run the subshell above with sufficient headroom. It includes the existing synthetic storage checks, then tests a separate app receiving a one-item offer and compares access after fresh helper installations. Do not treat this as a SAF tree or cross-device recovery pass. The local guest is necessary for these unpublished changes. No cloud dispatch is needed.
+
+The original player experiment used `RUN=phase-a.rVXmsow5`. Use a fresh preparation for the expanded probe. Preparation uses javac, d8, aapt2, zip, zipalign, the generated template debug key, apksigner and [mksdcard](https://developer.android.com/tools/mksdcard). It verifies the archive, generates an isolated Metro entry temporarily under ignored assets, changes only the first source in the new bundle, and signs a new copy outside the native build. No change to the archived APK. Allow about 350 MiB per run under .local. The [emulator CLI](https://developer.android.com/studio/run/emulator-commandline) attaches the new 256 MiB FAT32 file at boot. An early read-only `fsck.fat -n` on a fresh SDK image warned about the volume label and free cluster summary. No repairs. Guest mount and usable-byte observations are reported separately.
+
+Only run this on a dedicated, idle HouseholdTV720. The harness requires free 5041, 5580, 5581 and 8081, verifies Leanback and API 36 and starts its own headless read-only AVD instance. It temporarily installs two synthetic helpers with distinct package identities and a same-package player copy inside that instance. The reinstall experiment rejects pre-existing helpers and checks each helper APK hash before removing and reinstalling only that disposable package. It never uninstalls the TV player. No physical input devices or disks are forwarded. It uses sm list-disks/list-volumes, package resolution, a real activity result, ADB dynamic TCP forwarding, foreground-checked key events and screenshots. It unmounts and remounts only the single public virtual disk. It removes the forward and uses the managed shutdown checks. Never install these APKs on household devices or ship the test handler. Review the focused Back, denial and return screenshots under the ignored run folder and compare tagged observations with the [report](FEASIBILITY_V0.0.2.md). No credentials or raw device logs belong in Git.
+
+## Cloud draft offline checks
+
+The [Phase A workflow](../.github/workflows/android-storage-feasibility.yml) and [review](PHASE_A_CLOUD_PROPOSAL.md) are local. Do not execute hosted setup, disk reclamation, launch or ADB steps here. The following commands run only static checks and test preparation. Use the existing pinned project toolchain, generated media and preserved archive. Run the separate [offline FAT32 checks](#offline-fat32-probes) with the laptop package as before.
+
+The ignored tool directory below contains actionlint 1.7.9 (linux_amd64 archive SHA-256 `233b280d05e100837f4af1433c7b40a5dcb306e3aa68fb4f17f8a7f45a7df7b4`), ShellCheck 0.11.0 (Ubuntu package SHA-256 `06990eaf21b5dfa3d855e492f7ca2d6fcacf63b490a73a545850c50cf7af2bce`) and the same verified Ubuntu Noble mtools 4.0.43 package as the workflow. Tools were unpacked locally without a system install. The YAML parsing check uses the system Python's existing PyYAML.
+
+```bash
+(
+  set -euo pipefail
+  source scripts/tv-env.sh
+  tools="$PWD/.local/storage-lint.q5IByxOJ"
+  export PATH="$tools/tools/usr/bin:$PATH" CI=true
+  workflow=.github/workflows/android-storage-feasibility.yml
+  "$tools/actionlint" -shellcheck "$tools/tools/usr/bin/shellcheck" "$workflow"
+  shellcheck scripts/check.sh scripts/feasibility/cloud/prepare.sh
+  /usr/bin/python3 - "$workflow" <<'PY'
+import subprocess, sys, yaml
+with open(sys.argv[1]) as source:
+    workflow = yaml.load(source, Loader=yaml.BaseLoader)
+assert list(workflow["on"]) == ["workflow_dispatch"]
+assert list(workflow["jobs"]) == ["storage"]
+for step in workflow["jobs"]["storage"]["steps"]:
+    if "run" in step:
+        subprocess.run(["bash", "-n"], input=step["run"], text=True, check=True)
+PY
+  bash scripts/check.sh
+  python3 scripts/test_verify_apk.py
+  python3 -m py_compile scripts/*.py scripts/feasibility/*.py scripts/feasibility/cloud/*.py
+  (cd tv-app && pnpm run typecheck && pnpm run lint)
+  python3 scripts/verify_tv.py --installed --android --tvos
+  (cd builds/cloud-acceptance/2026-12-14-56a17da && sha256sum -c SHA256SUMS)
+  bash scripts/feasibility/cloud/prepare.sh builds/cloud-acceptance/2026-12-14-56a17da/16814032716.zip
+  git diff --exit-code 56a17da -- .github/workflows/{ci,android-build,android-emulator,android-candidate}.yml
+  git diff --exit-code aa5e66a -- tv-app scripts/qa scripts/{android-tv.sh,tv-env.sh,stop-tv.sh,tv_device.py}
+  git diff --check
+)
+```
+
+Preparation creates about 387 MiB in a fresh ignored storage directory on this machine. It leaves no signing keystore. The December 15 clean-room check copied tracked tv-app sources and only the generator, verifier and new helpers to an empty temporary directory, ran `pnpm install --offline --frozen-lockfile --ignore-scripts` in the copied app, regenerated both fixtures and ran preparation with the absolute path to the saved archive. All 464 packages were reused, with zero downloads and an unchanged lock. No generated Android project or laptop signing key was required.
+
+For the additional negative checks, compared the two generated identity files and re-ran the identity verifier with one APK from the other preparation. The mixed-certificate set was rejected. In a separate temporary copy of a preseeded image, tested readback first without a guest marker, then with a simulated marker and missing owned JSON, then with both synthetic pairs intact. These are host-only controls. Never modify the archived input or access a guest's live backing image.

@@ -8,19 +8,20 @@
 
 Generated assets live inside Metro's project root. `scripts/qa` has an independent lock and simulated renderer so lint, isolated TypeScript and interaction checks remain possible offline. It is never imported into the TV bundle. No empty server or dashboard folders exist. Create real modules at their milestones.
 
-## Proposed MVP design
+## Standalone proposal · owner review required
 
-| Component | Responsibility |
+See the [ADR](ADR_STANDALONE_ARCHITECTURE.md) for conflicts and alternatives. The parent TV surface and the child presentation call different use cases in one authoritative TypeScript core. A network transfer, if enabled later, can submit staged bytes to the parent import flow only. No management server is needed to watch.
+
+| Boundary | Proposed contract |
 |---|---|
-| Linux server in server/app with tests in server/tests | Python, FastAPI, SQLAlchemy, SQLite, Alembic, Pytest and HTTPX. Source of truth for approved roots, media order, device identity, policies, progress, lineup and delivery. |
-| Parent dashboard in parent-dashboard/templates and static | Server-rendered HTML, HTMX and CSS. Parent login, folder/show management, overrides, reset, history, pairing and status. |
-| Shared TV client | Fetch only today's authorized entries and art, request scoped playback, send validated playback events, render recoverable errors. Use a small native adapter only if testing requires it. |
-| Media | Index in place. Resolve paths under approved roots, inspect via FFprobe, generate local thumbnails and support authenticated direct play with HTTP byte ranges. Unsupported files need parent attention. |
+| Storage | Open authorized root, report capabilities and space, enumerate opaque children, create exclusively, stream and verify, relocate within root when safe. Return typed denied, offline, changed, full and unsupported results. Native handles stay local. |
+| Library | Parent-only initialize, reconnect, inspect jobs, correct identities and approve recovery. Child reads only a current programme projection. Never send the index to a screen to filter. |
+| Persistence | Transaction over typed records, schema migration, consistent snapshot, validated restore. Use internal private SQLite behind the adapter. Evaluate [expo-sqlite](https://docs.expo.dev/versions/latest/sdk/sqlite/) against the pinned SDK before adding anything. |
+| Inspection | Given a scoped asset handle, return tracks, dimensions, duration, checksum, size, optional artwork and compatibility evidence. Hash and decode off the JS thread. |
+| Playback | Resolve authorized programme ID to a short-lived source for the native player after checking the active library and asset. Report typed failures. Keep programme metadata separate from locators. |
+| Import and transfer | Import owns durable job IDs, transitions and idempotent retry. An optional receiver consumes a bounded native byte stream into a job, returning byte count, digest or cancellation. No filename-to-path API. |
+| Future programming | Inject clock, timezone, selection seed and transactions. Progression records immutable first completion and separate resume state per episode. Daily selection consumes eligibility and persists ordered references. Neither engine ships in v0.0.2. |
 
-Use stable show and ordered episode IDs independent of paths. Store asset metadata separately from history, first completion, merged played intervals and resume position. Persist policy, parent and revocable device records. A dated lineup contains ordered references and policy context. Transactions must protect selection and first completion from races. Use migrations and a replaceable clock.
+Keep contracts small and introduce them as tested uses appear. Domain types contain IDs, metadata and results only. Android URIs, Expo modules, paths, SQL and Node APIs stay in adapters. The [storage proposal](MANAGED_STORAGE_SPEC.md) and [library format](LIBRARY_FORMAT.md) specify persistence and failure handling. The [security model](SECURITY_MODEL.md) covers caller trust, transport and recovery.
 
-## Future request boundaries
-
-Version child and admin APIs separately. Authenticate before enumeration. For each metadata, artwork, stream and Range request, recheck role, pairing, revocation, scope and authorized media. Reject direct IDs, path traversal and symlinks outside roots. Do not send raw filesystem paths or unrestricted URLs. Validate playback reports against authorized sessions. Never rely on client UI filtering.
-
-Use established authentication libraries, protected credentials and short-lived scoped sessions. LAN membership alone cannot establish trust. Plain HTTP can expose credentials and video to network observers. Keep any cleartext exception debug-only, document transport and pairing protections before distribution, and keep public internet exposure off. Prefer native local deployment first. Docker Compose can follow. No streaming backend or enforcement is present in this probe.
+For future connected mode, separate versioned child and admin APIs. Recheck pairing, role, revocation, lineup and asset for metadata, artwork, playback and every Range request. Validate event sessions. Resolve approved roots without traversal or symlink escape. Never expose raw paths, permanent playback URLs or an unrestricted catalogue. The server becomes authoritative for that library. No external service has been built.

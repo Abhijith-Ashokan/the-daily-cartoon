@@ -1,5 +1,7 @@
 # v0.0.1 release review
 
+> Historical pre-publication record. The owner subsequently confirmed acceptance and private publication. See [current handoff](HANDOFF_STATUS.md). The gates below describe the original review only.
+
 The Android TV foundation has provisional owner acceptance. Final milestone acceptance and approval to publish are separate gates. The local APK is for the x86_64 test emulator. No app-store distribution or GitHub attachment is planned.
 
 ## Proposed GitHub configuration
