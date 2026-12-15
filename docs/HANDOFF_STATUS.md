@@ -19,6 +19,12 @@ git diff --exit-code v0.0.1 -- tv-app scripts/qa scripts/android-tv.sh scripts/t
 git status --short --branch
 ```
 
+## Phase A continuation · 15 December 2026
+
+Reconciliation accepted. Checkpoint `2f11ebe` retained. [Proposed manual cloud experiment](PHASE_A_CLOUD_PROPOSAL.md) awaits owner approval **before workflow creation**. No new workflow, push, dispatch or Phase B work. The accepted playback job checks out its exact build source and cannot run unpublished probes. The verified build artifact was available at inspection and expires on December 21 at 22:01:15 UTC. Recheck availability and free allowances before any separately authorized run.
+
+The unchanged laptop guard stopped a later preflight at 2,320 MiB available. The [offline FAT32 checks](ENVIRONMENT.md#offline-fat32-probes) passed all three cases in addition to the 28 source and ABI tests. Full types, lint, local APK and saved cloud checksums passed again. No additional Android result. [Findings and limitations](FEASIBILITY_V0.0.2.md) distinguish host decoding, staged-file recovery and virtual Android unmount evidence from TV authorization, reinstalls and physical USB.
+
 ## Current evidence
 
 | Check | Result |
@@ -32,7 +38,7 @@ git status --short --branch
 
 Updated the root guidance, canonical documents, dedicated design proposals and [test matrix](TEST_PLAN.md). [Host fixtures](../scripts/feasibility/fixtures.py) are independent of TDC. The [AVD harness](../scripts/feasibility/avd.py), helper and preparation script are test-only. Test APKs, SD images and screenshots remain ignored. No personal media or physical drive used.
 
-**Resume Phase A** with the prepared run under the [existing guard](ENVIRONMENT.md#phase-a-probe-runbook) once at least 3,072 MiB is available. Record the single-item offer, process restart, disposable helper reinstalls and discovery results separately from the December 14 evidence. Keep the existing tree-picker failure open.
+**Resume Phase A** after review of the cloud proposal or with the prepared local run under the [existing guard](ENVIRONMENT.md#phase-a-probe-runbook) once at least 3,072 MiB is available. Record the single-item offer, process restart, disposable helper reinstalls and discovery results separately from the December 14 evidence. Keep the existing tree-picker failure open.
 
 **Next gate** · Obtain explicit owner decisions on qualified TVs and pickerless support, core and persistence choices, recovery scope, physical test authorization and network trust before implementing the library. Existing v0.0.1 limitations follow for provenance.
 

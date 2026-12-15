@@ -17,9 +17,13 @@ See [measured results](FEASIBILITY_V0.0.2.md) and [commands](ENVIRONMENT.md#phas
 | Invalid names or media | Partial. Traversal request rejected and FFprobe rejected bad bytes | Malformed Unicode, absolute paths, links, overlong and reserved names, broken tracks, unsupported codecs, opaque or nonseekable sources. Route to review. |
 | Database and portable recovery | Partial. 500 fixture rows, clean rebuild from snapshot and incomplete generation rejected | Corrupt DB and manifests, rollback migrations, restore actual portable IDs and verify every asset. Never reauthorize from a drive. |
 | Same or different drive | Partial. Host identity mismatch and returning marker, virtual volume state changes and owned URI rereads | Swap drives and clones, rebind existing library, no write before match. |
-| Reinstall and other TV | Blocked. Single-item grant and helper reinstall APKs prepared. Two starts refused by memory guard. No real tree on this image. | Fresh authorization after uninstall and on another supported TV. Test independent recovery, stale grants and missing files. |
+| External media and metadata | Partial. FAT32 host enumeration, SHA-256 and full pipe decode passed. Android denied another package's ungranted rows. | Bound MediaStore indexing, navigate system consent by remote, hash the preseeded file and play that URI directly. Check JSON independently. |
+| Interrupted FAT32 stages | Host pass. Missing image, partial, equal-size corruption, complete uncommitted bytes, truncated sidecar and case conflict left one verified active identity. Bad committed digest rejected. | Repeat reconciliation after an Android process loss and virtual unmount. Confirm no partial becomes playable, the original survives and retry is idempotent. |
+| Reinstall and other TV | Blocked. Single-item grant and helper reinstall APKs prepared. Memory preflight refused startup. No real tree on this image. | Fresh authorization after uninstall and on another supported TV. Test independent recovery, stale grants and missing files. |
 | Physical USB and LAN | Blocked | Record manufacturer, model, firmware, port current, filesystem, write and seek results, remote input and optional paired LAN session separately. |
 | Apple TV | Generated target markers pass, native build and runtime blocked on Linux | Connected-mode milestone on Mac, simulator and physical TV. |
+
+The [three standalone FAT32 tests](ENVIRONMENT.md#offline-fat32-probes) passed on December 15. Source CI checks their Python syntax through the existing check script. Runtime requires local SDK image tooling and mtools. See the [five proposed guest checks](PHASE_A_CLOUD_PROPOSAL.md#required-observations) for explicit pass and blocked criteria. No storage workflow exists.
 
 ## Accepted infrastructure and additional local regression coverage
 

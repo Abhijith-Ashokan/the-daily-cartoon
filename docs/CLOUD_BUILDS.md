@@ -14,6 +14,8 @@ The owner accepted the private GitHub Actions infrastructure after PRs #1–#8 a
 
 The candidate matched both debug-signed test builds to the same source, signatures, ABI/ELF checks, SHA-256 values and the playback run for the exact x86_64 APK. It grants no production signing, public distribution, physical USB, physical ARM64 TV, household LAN, tvOS or product milestone acceptance.
 
+The [Phase A storage proposal](PHASE_A_CLOUD_PROPOSAL.md) awaits review. There is no storage workflow to dispatch. Keep the accepted playback workflow unchanged and reserve its evidence for the exact APK it verified.
+
 ## Local preservation
 
 The four original ZIPs, filtered artifact metadata and local SHA256SUMS are under ignored `builds/cloud-acceptance/2026-12-14-56a17da/`. Each archive uses its artifact ID as basename. Downloaded through authenticated `gh api repos/Abhijith-Ashokan/the-daily-cartoon/actions/artifacts/ARTIFACT_ID/zip` before expiry, verified against GitHub's SHA-256 and checked with unzip. Compared embedded APK checksums with the candidate and matched the playback manifest. The playback archive was scheduled to expire on December 17 UTC, the other three on December 21 UTC. The local copies are independent of GitHub expiry. Keep this directory private and separate from the accepted v0.0.1 laptop APK.

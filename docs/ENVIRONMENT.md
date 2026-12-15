@@ -248,6 +248,38 @@ On December 15 the CLI launcher for the system snap could not start in this sess
 (cd builds/v0.0.1/android-tv && sha256sum -c SHA256SUMS)
 ```
 
+## Offline FAT32 probes
+
+These three standalone tests require no emulator or mount. From the project root on Ubuntu 26.04 amd64, use the existing SDK and synthetic fixtures. For the December 15 run the Ubuntu archive package matched the SHA-256 from the local APT index. It was extracted only in ignored project storage. The package is specific to this host. Do not copy it to a hosted runner.
+
+For a fresh setup, prepare the optional tool once in a new directory. On this checkout reuse the existing tool by setting `dest=.local/fat-probe.Ywne1JHG` instead.
+
+```bash
+set -euo pipefail
+dest=$(mktemp -d .local/fat-probe.XXXXXXXX)
+(
+  cd "$dest"
+  curl -q -fsSL --max-time 25 -o mtools.deb https://archive.ubuntu.com/ubuntu/pool/main/m/mtools/mtools_4.0.49-1_amd64.deb
+  echo '28edc5a0eee3f74a15135ec90ae2dee79270931df1d0c6415ab736b7eed46ad3  mtools.deb' | sha256sum -c -
+  dpkg-deb --extract mtools.deb tools
+)
+```
+
+Run serially with `dest` set above. Each case creates its own temporary 256 MiB FAT32 image. No device or external image argument is accepted.
+
+```bash
+(
+  set -euo pipefail
+  source scripts/tv-env.sh
+  export PATH="$PWD/${dest:?Select the local mtools folder}/tools/usr/bin:$PATH"
+  mcopy -V
+  python3 scripts/generate_media.py
+  python3 scripts/feasibility/fat_fixture.py
+)
+```
+
+Generated clips stay local. The tests use mtools on unmounted images, FFmpeg and temporary SQLite. Moving a closed backing file simulates a temporarily unavailable path between operations. See [evidence limits](FEASIBILITY_V0.0.2.md) and the [proposed separate cloud job](PHASE_A_CLOUD_PROPOSAL.md).
+
 ## Phase A probe runbook
 
 Use the existing checkout from the project root. No cloud services or additional SDKs. The shell blocks below are separate so the TV operation lock is released between jobs. The local archive and generated targets are prerequisites for the native experiment only. Do not fetch or upload an APK.
