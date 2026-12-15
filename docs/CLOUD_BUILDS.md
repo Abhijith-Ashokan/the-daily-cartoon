@@ -14,7 +14,7 @@ The owner accepted the private GitHub Actions infrastructure after PRs #1–#8 a
 
 The candidate matched both debug-signed test builds to the same source, signatures, ABI/ELF checks, SHA-256 values and the playback run for the exact x86_64 APK. It grants no production signing, public distribution, physical USB, physical ARM64 TV, household LAN, tvOS or product milestone acceptance.
 
-The [Phase A storage proposal](PHASE_A_CLOUD_PROPOSAL.md) awaits review. There is no storage workflow to dispatch. Keep the accepted playback workflow unchanged and reserve its evidence for the exact APK it verified.
+The separate [Phase A storage draft](PHASE_A_CLOUD_PROPOSAL.md) is local only. It has passed offline checks. Publication and hosted execution are gated separately. Keep the accepted playback workflow unchanged and reserve its evidence for the exact APK it verified.
 
 ## Local preservation
 

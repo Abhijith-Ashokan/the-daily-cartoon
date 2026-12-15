@@ -23,7 +23,7 @@ See [measured results](FEASIBILITY_V0.0.2.md) and [commands](ENVIRONMENT.md#phas
 | Physical USB and LAN | Blocked | Record manufacturer, model, firmware, port current, filesystem, write and seek results, remote input and optional paired LAN session separately. |
 | Apple TV | Generated target markers pass, native build and runtime blocked on Linux | Connected-mode milestone on Mac, simulator and physical TV. |
 
-The [three standalone FAT32 tests](ENVIRONMENT.md#offline-fat32-probes) passed on December 15. Source CI checks their Python syntax through the existing check script. Runtime requires local SDK image tooling and mtools. See the [five proposed guest checks](PHASE_A_CLOUD_PROPOSAL.md#required-observations) for explicit pass and blocked criteria. No storage workflow exists.
+The [three standalone FAT32 tests](ENVIRONMENT.md#offline-fat32-probes) passed on December 15. Source CI checks their Python syntax through the existing check script. Runtime requires local SDK image tooling and mtools. See the [five proposed guest checks](PHASE_A_CLOUD_PROPOSAL.md#required-observations) for explicit pass and blocked criteria. A local draft now exists. [Offline review](PHASE_A_CLOUD_PROPOSAL.md#review-summary) records 19 additional host tests, three JVM interruption boundaries and the signed APK checks. The draft uses only PASS, FAIL and BLOCKED. Unreached or unsupported cases remain BLOCKED. There are no new guest results.
 
 ## Accepted infrastructure and additional local regression coverage
 

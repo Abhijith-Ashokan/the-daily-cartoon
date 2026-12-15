@@ -4,6 +4,9 @@ set -eu
 cd "$(dirname "$0")/.."
 python3 scripts/verify_tv.py
 bash -n scripts/feasibility/prepare.sh
+bash -n scripts/feasibility/cloud/prepare.sh
+node --check scripts/feasibility/cloud/entry.js
+python3 scripts/feasibility/cloud/test_cloud.py
 python3 -m py_compile scripts/feasibility/avd.py scripts/feasibility/fat_fixture.py
 python3 scripts/generate_media.py
 python3 scripts/feasibility/fixtures.py
