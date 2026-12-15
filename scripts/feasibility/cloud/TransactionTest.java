@@ -2,7 +2,7 @@ package local.tdc.storage;
 
 import java.io.*;
 import java.nio.file.Files;
-import java.util.Arrays;
+import java.util.*;
 
 public final class TransactionTest {
     public static void main(String[] args) throws Exception {
@@ -11,7 +11,20 @@ public final class TransactionTest {
         byte[] incoming = Files.readAllBytes(new File(args[0], "bay.mp4").toPath());
         new Transaction(root, original, incoming).initialize();
         for (String stage : Transaction.STAGES) {
-            new Transaction(root, original, incoming).interrupt(stage).close();
+            List<String> phases = new ArrayList<>();
+            Transaction tx = new Transaction(root, original, incoming, phases::add);
+            try (FileOutputStream stream = tx.interrupt(stage)) {
+                Transaction.require(stream.getFD().valid() && phases.contains("intent_verify")
+                    && phases.get(phases.size() - 1).equals("stage_synced")
+                    && stream.getChannel().size() == (stage.equals("media") ? 65536 : 9));
+            }
+            phases.clear();
+            try {
+                tx.interrupt(stage).close();
+                throw new AssertionError("overwrote interrupted transaction");
+            } catch (IOException expected) {
+                Transaction.require(phases.equals(Collections.singletonList("intent_create")));
+            }
             for (int pass = 0; pass < 2; pass++)
                 new Transaction(root, original, incoming).recover(stage);
             System.out.println("PASS host replay twice at " + stage);

@@ -257,7 +257,7 @@ class Offline(unittest.TestCase):
             run.writer_pid = pid
             with patch.object(device, "shell", return_value="PID NAME\n1 init\n42 " + PACKAGES["owner"]):
                 self.assertEqual(run.writer_outcome("media", 42)[0], status)
-                run.call.assert_called_once_with("detached")
+                run.call.assert_called_once_with("detached", "owner", "detached_media")
                 self.assertEqual(self.report.data["evidence"]["media_writer_io"], io)
                 self.assertEqual(self.report.data["evidence"]["media_writer_after"], pid)
 
@@ -336,7 +336,9 @@ class Offline(unittest.TestCase):
             run.interrupts()
         self.assertEqual([x.args[2] for x in adb.call_args_list], ["unmount", "mount"] * 3)
         for stage in device.STAGES:
-            self.assertEqual(run.call.call_args_list.count(call("recover_" + stage)), 2)
+            for attempt in ("first", "second"):
+                action = "recover_" + stage
+                run.call.assert_any_call(action, "owner", action + "_" + attempt)
             self.assertEqual(self.report.data["evidence"][stage + "_writer_before"], 203)
             self.assertEqual(self.report.data["evidence"][stage + "_writer_after"], 0)
             self.assertEqual(self.report.data["checks"]["eject_" + stage], ["PASS", "writer_exited"])
@@ -344,6 +346,7 @@ class Offline(unittest.TestCase):
 
     def test_no_card_witness_blocks_readback(self):
         (self.work / "night.mp4").write_bytes(b"synthetic")
+        (self.work / "bay.mp4").write_bytes(b"synthetic")
         with patch.object(device.sp, "check_output", return_value=b"wrong"):
             device.readback(self.report, self.work)
         for key in ("seed_survived", "owned_survived"):
@@ -383,6 +386,253 @@ class Offline(unittest.TestCase):
         self.assertEqual(self.report.data["investigations"]["staging"], "FAIL")
         self.assertEqual(self.report.data["checks"]["eject_metadata"][0], "BLOCKED")
 
+    def test_launch_timeout_retains_writer_phase_without_accepting_hold(self):
+        token = "1" * 16
+        logs = "\n".join([token + " diag phase stage_sync", token + " diag started_pid 303",
+                          token + " diag phase private_placeholder", token + " diag unknown arbitrary",
+                          token + " diag exception IOException", "other diag phase holding",
+                          token + " pid 303", token + " holding"])
+        with patch.object(device.secrets, "token_hex", return_value=token), \
+                patch.object(device, "adb", side_effect=["Status: timeout", logs]):
+            with self.assertRaises(ValueError):
+                self.run_guest.call("hold_media")
+        evidence = self.report.data["evidence"]
+        self.assertEqual(evidence["phase_hold_media"], "stage_sync")
+        self.assertEqual(evidence["started_pid_hold_media"], 303)
+        self.assertEqual(evidence["launch_hold_media"], "timeout")
+        self.assertEqual(evidence["partial_hold_media"], "holding")
+        self.assertNotIn("result_hold_media", evidence)
+        for text in ("private_placeholder", "arbitrary", token):
+            self.assertNotIn(text, self.report.path.read_text())
+
+    def test_writer_no_result_and_inconsistent_descriptor(self):
+        token = "2" * 16
+        partial = token + " diag phase intent_create"
+        with patch.object(device.secrets, "token_hex", return_value=token), patch.object(device.time, "sleep"), \
+                patch.object(device, "adb", side_effect=["Status: ok"] + [partial] * 30):
+            with self.assertRaises(TimeoutError):
+                self.run_guest.call("hold_media")
+        evidence = self.report.data["evidence"]
+        self.assertEqual(evidence["failure_hold_media"], "no_result_TimeoutError")
+        self.assertEqual(evidence["phase_hold_media"], "intent_create")
+        for stage, size in (("metadata", 8), ("finalize", 9)):
+            logs = "\n".join(token + " " + s for s in ("diag phase holding", "diag started_pid 22",
+                             "diag synced_bytes " + str(size), "pid 22", "holding"))
+            with patch.object(device.secrets, "token_hex", return_value=token), \
+                    patch.object(device, "adb", side_effect=["Status: ok", logs]):
+                if size == 8:
+                    with self.assertRaises(ValueError):
+                        self.run_guest.call("hold_" + stage)
+                else:
+                    self.assertEqual(self.run_guest.call("hold_" + stage), "holding")
+
+    def test_persisted_grant_uri_volume_query_and_open_are_independent(self):
+        token = "3" * 16
+        original = "a" * 64
+        self.report.note("uri_sha256_item_offer", original)
+        base = dict(reference="content", grant_count="1", grant_match="true", grant_read="true",
+                    grant_write="false", volume="mounted", volume_match="true", registered="true",
+                    row="visible", read="exact")
+        cases = [
+            (dict(grant_match="false", grant_count="0"), "no_matching_grant"),
+            (dict(grant_match="query_error"), "grant_query_error"),
+            (dict(grant_read="false"), "no_read_grant"),
+            (dict(reference="missing_or_invalid"), "missing_reference"),
+            (dict(volume="unavailable"), "volume_unavailable"),
+            (dict(volume_match="false"), "volume_mismatch"),
+            (dict(registered="false"), "volume_unregistered"),
+            (dict(row="empty", read="not_found"), "read_not_found"),
+            (dict(row="security", read="security"), "read_security"),
+            (dict(read="mismatch"), "read_mismatch"),
+            ({}, "reference_changed"),
+        ]
+        for number, (overrides, reason) in enumerate(cases):
+            with self.subTest(reason=reason):
+                fields = {**base, **overrides}
+                label = "item_sample_" + str(number)
+                uri = "b" * 64 if reason == "reference_changed" else original
+                lines = [token + " uri " + uri, token + " persisted"]
+                lines.extend(token + " diag " + k + " " + v for k, v in fields.items())
+                self.report.note("last_action", label)
+                with patch.object(device, "adb", return_value="\n".join(lines)):
+                    self.run_guest.response(token)
+                evidence = self.report.data["evidence"]
+                self.assertEqual(device.permission_issue(evidence, label), reason)
+                self.assertEqual(evidence["row_" + label], fields["row"])
+                self.assertEqual(evidence["read_" + label], fields["read"])
+
+    def test_late_recovery_never_promotes_failed_reboot_or_revoke(self):
+        run = self.run_guest
+        self.report.note("uri_sha256_item_offer", "a" * 64)
+
+        def reply(action, name, label):
+            if action == "check_owner":
+                return "owner_exact"
+            if action == "revoked":
+                return "denied"
+            self.report.note("uri_sha256_" + label, "a" * 64)
+            for field, value in (("volume", "mounted"), ("read", "exact"), ("grant_read", "true"),
+                                 ("grant_match", "true" if label == "item_restart" else "false")):
+                self.report.note(field + "_" + label, value)
+            return "persisted"
+
+        run.call = Mock(side_effect=reply)
+        run.grants("restart", True, False, False)
+        with patch.object(device.time, "sleep"):
+            run.grants("reboot", True, False, False)
+        run.call.assert_any_call("check_owner", "owner", "owner_reboot")
+        run.call.assert_any_call("check_item", "reader", "reader_reboot_late")
+        run.stop = Mock()
+        run.call.side_effect = lambda *a: "revoked" if a == ("revoke",) else reply(*a)
+        run.revoke(False)
+        checks = self.report.data["checks"]
+        self.assertEqual(checks["item_restart"][0], "PASS")
+        for key in ("item_reboot", "item_revoke"):
+            self.assertEqual(checks[key], ["FAIL", "no_matching_grant"])
+
+    def test_permission_error_does_not_skip_other_permissions(self):
+        run = self.run_guest
+        run.resume_safe = Mock()
+        run.observe = Mock(side_effect=[subprocess.TimeoutExpired("adb", 15), True, True])
+        run.grants("restart", True, True, True)
+        run.resume_safe.assert_called_once()
+        self.assertEqual([x.args[0] for x in run.observe.call_args_list],
+                         ["item_restart", "external_restart", "tree_restart"])
+        self.assertEqual(self.report.data["checks"]["item_restart"], ["FAIL", "TimeoutExpired"])
+
+    def test_missing_writer_never_ejects_but_reinstall_and_marker_run(self):
+        run = self.run_guest
+        card = ("disk:1,0", "public:1,1", "1234-ABCD")
+        run.installed = set(PACKAGES)
+        run.verify_install = Mock()
+        run.managed = run.ready = run.stop = Mock()
+        run.install = Mock()
+        run.picker = Mock(return_value="cancelled")
+        run.grants = Mock()
+        run.revoke = Mock()
+        values = {"scan": "denied", "create": "created", "control": "denied", "offer": "persisted",
+                  "init": "initialized", "return_refs": "denied", "marker": "marked"}
+
+        def reply(action, *args):
+            if action == "hold_media":
+                raise TimeoutError("no response")
+            return values[action]
+
+        run.call = Mock(side_effect=reply)
+        with patch.object(device, "wait_card", return_value=card), patch.object(device.time, "sleep"), \
+                patch.object(device, "adb") as adb, patch.object(device, "shell", side_effect=["old", "new"]), \
+                patch.object(device, "volume", return_value=(card, "mounted")), patch.object(device.tv, "verify_offline"):
+            run.run()
+        adb.assert_called_once_with("reboot", timeout=20)
+        self.assertEqual(run.verify_install.call_count, len(PACKAGES))
+        run.revoke.assert_called_once_with(False)
+        run.install.assert_any_call("owner", True)
+        run.install.assert_any_call("reader", True)
+        run.call.assert_any_call("marker")
+        self.assertEqual([x.args[0] for x in run.grants.call_args_list], ["restart", "reboot"])
+        checks = self.report.data["checks"]
+        self.assertEqual(checks["eject_media"], ["FAIL", "hold_TimeoutError"])
+        self.assertEqual(checks["execution"][0], "FAIL")
+        for key in ("eject_metadata", "replay_media", "item_remount", "owned_reauthorized"):
+            self.assertEqual(checks[key][0], "BLOCKED")
+
+    def test_changed_card_or_apk_blocks_continuation(self):
+        run = self.run_guest
+        run.managed, run.stop = Mock(), Mock()
+        run.installed = set(PACKAGES)
+        run.card = ("disk:1,0", "public:1,1", "1234-ABCD")
+        run.verify_install = Mock(side_effect=ValueError("changed APK"))
+        for card in (None, run.card):
+            with patch.object(device, "volume", return_value=(card, "mounted")), self.assertRaises(ValueError):
+                run.resume_safe()
+        run.verify_install.assert_called_once()
+        run.stop.assert_not_called()
+
+    def test_cleanup_collects_all_causes_without_raw_process_data(self):
+        with patch.object(host.tv, "listening", side_effect=lambda p: p in (5037, 8081)), \
+                patch.object(host.tv, "owned", side_effect=[True, ValueError("private_marker")]), \
+                patch.object(host.tv, "output", return_value="1 S init\n2 Z adb\n3 S qemu-system-x86\n4 S private_name"), \
+                patch.object(Path, "glob", return_value=[Path("private_key")]):
+            host.audit(self.report)
+        evidence = self.report.data["evidence"]
+        self.assertTrue(evidence["audit_port_5037"] and evidence["audit_port_8081"])
+        self.assertTrue(evidence["audit_owned_emulator"])
+        self.assertEqual(evidence["audit_owned_adb"], "ValueError")
+        for field in ("process_qemu-system", "process_adb", "zombies", "signing_keys"):
+            self.assertEqual(evidence["audit_" + field], 1)
+        self.assertNotIn("private_", str(evidence))
+        self.assertEqual(self.report.data["checks"]["cleanup"][0], "FAIL")
+
+    def test_guest_exception_survives_finalization_with_or_without_cleanup_failure(self):
+        (self.work / "card.img").touch()
+        for safe in (True, False):
+            report = Report(self.work / "case.json", True)
+            procs = [Mock(), Mock()]
+            for proc in procs:
+                proc.poll.return_value = 0
+            with patch.object(host.signal, "alarm") as alarm, patch.object(host.tv, "STATE", self.work), \
+                    patch.object(host, "clean", return_value=safe), patch.object(host, "identities", return_value={}), \
+                    patch.object(device, "readback") as readback:
+                with self.assertRaises(TimeoutError), host.guest_session(report, procs, self.work, {}, 120):
+                    raise TimeoutError("private_probe")
+                self.assertEqual(alarm.call_args_list, [call(120), call(0)])
+                self.assertEqual(readback.call_count, int(safe))
+            saved = Report(report.path)
+            self.assertEqual(saved.data["checks"]["execution"], ["FAIL", "TimeoutError"])
+            self.assertEqual(saved.data["evidence"]["guest_error"], "TimeoutError")
+            if not safe:
+                self.assertEqual(saved.data["evidence"]["shutdown_error"], "ValueError")
+            self.assertNotIn("private_probe", report.path.read_text())
+
+    def test_failed_emulator_stop_still_closes_adb_and_fails_cleanup(self):
+        adb, emu = Mock(), Mock()
+        adb.poll.return_value = emu.poll.return_value = None
+        emu.wait.side_effect = subprocess.TimeoutExpired("emu", 20)
+        with patch.object(host.tv, "matches", return_value=False), patch.object(host, "clean", return_value=True), \
+                self.assertRaises(ValueError):
+            host.teardown([adb, emu], self.report)
+        adb.terminate.assert_called_once()
+        self.assertEqual(self.report.data["evidence"]["shutdown_emulator_error"], "TimeoutExpired")
+
+    def test_failed_probe_readback_requires_clean_shutdown_and_original_input(self):
+        procs = [Mock(), Mock()]
+        for proc in procs:
+            proc.poll.return_value = 0
+        (self.work / "card.img").touch()
+        self.report.check("execution", "FAIL", "TimeoutExpired")
+        with patch.object(host, "teardown") as shutdown, patch.object(host, "identities", return_value={}), \
+                patch.object(device, "readback") as readback:
+            host.finish(self.report, procs, self.work, {})
+            readback.assert_called_once()
+            host.finish(self.report, procs, self.work, {"changed": True})
+            procs[-1].poll.return_value = None
+            host.finish(self.report, procs, self.work, {})
+            shutdown.side_effect = ValueError("private_shutdown")
+            host.finish(self.report, procs, self.work, {})
+            readback.assert_called_once()
+        with patch.object(host, "clean", return_value=True):
+            host.audit(self.report)
+        self.assertEqual(self.report.data["checks"]["execution"], ["FAIL", "TimeoutExpired"])
+        self.assertEqual(self.report.data["checks"]["cleanup"][0], "FAIL")
+        self.assertEqual(self.report.data["evidence"]["shutdown_error"], "ValueError")
+        self.assertNotIn("private_shutdown", self.report.path.read_text())
+
+    def test_readback_checks_all_components_even_without_witness(self):
+        night = b"night"
+        meta = ('{"id":"owned","sha256":"' + device.sha256(night).hexdigest() + '"}').encode()
+        (self.work / "night.mp4").write_bytes(night)
+        (self.work / "bay.mp4").write_bytes(b"bay")
+        self.report.check("private_reset", "PASS", "fresh")
+        for witness, expected in ((b"stale", "BLOCKED"), (meta, "FAIL")):
+            with patch.object(device.sp, "check_output", side_effect=[
+                    witness, b"bay", b"{}", subprocess.CalledProcessError(1, "mcopy"), b"bad"]):
+                device.readback(self.report, self.work)
+            evidence = self.report.data["evidence"]
+            self.assertEqual(evidence["image_owned_video"], "missing_or_unreadable")
+            self.assertEqual(evidence["image_owned_metadata"], "mismatch")
+            self.assertEqual(self.report.data["checks"]["owned_survived"][0], expected)
+        self.assertEqual(self.report.data["checks"]["seed_survived"][0], "PASS")
+
     def test_teardown_only_owned_handles_with_timeout(self):
         adb, emu = Mock(), Mock()
         adb.poll.return_value = emu.poll.return_value = None
@@ -402,10 +652,12 @@ class Offline(unittest.TestCase):
         self.assertNotIn("placeholder", self.report.path.read_text())
 
     def test_cleanup_rejects_leaked_process_and_listener(self):
-        with patch.object(host.tv, "listening", side_effect=lambda p: p == 5037):
+        with patch.object(host.tv, "listening", side_effect=lambda p: p == 5037), \
+                patch.object(host.tv, "owned", return_value=False), \
+                patch.object(host.tv, "output", return_value="1 S init"):
             self.assertFalse(host.clean())
         with patch.object(host.tv, "listening", return_value=False), patch.object(host.tv, "owned", return_value=False), \
-                patch.object(host.tv, "output", return_value="qemu-system-x86\n"):
+                patch.object(host.tv, "output", return_value="123 S qemu-system-x86\n"):
             self.assertFalse(host.clean())
 
 

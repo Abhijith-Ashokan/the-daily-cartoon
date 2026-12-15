@@ -4,16 +4,23 @@ import java.io.*;
 import java.nio.file.Files;
 import java.security.*;
 import java.util.*;
+import java.util.function.Consumer;
 import static java.nio.charset.StandardCharsets.UTF_8;
 
 // A fixed synthetic library. No paths or identities from untrusted metadata.
 final class Transaction {
     private final File root;
     private final byte[] original, incoming, current, next;
+    private final Consumer<String> progress;
     static final String[] STAGES = {"media", "metadata", "finalize"};
 
     Transaction(File root, byte[] original, byte[] incoming) throws Exception {
+        this(root, original, incoming, ignored -> {});
+    }
+
+    Transaction(File root, byte[] original, byte[] incoming, Consumer<String> progress) throws Exception {
         this.root = root;
+        this.progress = progress;
         this.original = original;
         this.incoming = incoming;
         current = metadata("active", original);
@@ -34,12 +41,18 @@ final class Transaction {
     private File file(String name) { return new File(root, name); }
 
     private FileOutputStream begin(String name, byte[] data) throws IOException {
+        String part = name.endsWith(".intent") ? "intent" : "stage";
         File target = file(name);
+        progress.accept(part + "_create");
         require(target.createNewFile());
+        progress.accept(part + "_open");
         FileOutputStream stream = new FileOutputStream(target);
         try {
+            progress.accept(part + "_write");
             stream.write(data);
+            progress.accept(part + "_sync");
             stream.getFD().sync();
+            progress.accept(part + "_synced");
             return stream;
         } catch (IOException e) {
             stream.close();
@@ -49,6 +62,7 @@ final class Transaction {
 
     private void put(String name, byte[] data) throws IOException {
         begin(name, data).close();
+        progress.accept(name.endsWith(".intent") ? "intent_verify" : "stage_verify");
         verify(name, data);
     }
 
@@ -59,6 +73,7 @@ final class Transaction {
     }
 
     void initialize() throws IOException {
+        progress.accept("root_create");
         require(root.mkdir() && incoming.length > 65536 && !Arrays.equals(original, incoming));
         put("active.mp4", original);
         put("active.json", current);
@@ -83,7 +98,9 @@ final class Transaction {
             return begin("metadata.json.part", Arrays.copyOf(next, 9));
         put("finalize.json.part", next);
         // Both candidate files have reached their destination. The commit is torn.
+        progress.accept("move_media");
         Files.move(file("finalize.part").toPath(), file("candidate.mp4").toPath());
+        progress.accept("move_metadata");
         Files.move(file("finalize.json.part").toPath(), file("candidate.json").toPath());
         return begin("candidate.commit", Arrays.copyOf(next, 9));
     }
