@@ -32,13 +32,49 @@ def hosted():
         os.environ.pop(key, None)
 
 
-def clean():
-    if any(tv.listening(port) for port in PORTS):
-        return False
-    if any(tv.owned(name) for name in ("emulator", "adb")):
-        return False
-    processes = tv.output("ps", "-eo", "comm=")
-    return not any(p.strip().startswith(("qemu-system", "emulator", "adb")) for p in processes.splitlines())
+def clean(report=None, prefix="preflight", keys=False):
+    # Evaluate every predicate, even if a listener or a corrupt marker is found.
+    issues = []
+
+    def record(field, value, bad):
+        if report:
+            report.note(prefix + "_" + field, value)
+        if bad:
+            issues.append(field)
+
+    def inspect(field, predicate):
+        try:
+            value = predicate()
+            record(field, value, bool(value))
+        except (OSError, sp.SubprocessError, ValueError) as exc:
+            record(field, type(exc).__name__, True)
+
+    for port in PORTS:
+        inspect("port_" + str(port), lambda: tv.listening(port))
+    for name in ("emulator", "adb"):
+        inspect("owned_" + name, lambda: tv.owned(name))
+    if keys:
+        inspect("signing_keys", lambda: len(list(Path(".local").glob("storage.*/ephemeral.jks"))))
+    try:
+        table = tv.output("ps", "-eo", "pid=,stat=,comm=").splitlines()
+        require(table, "empty process table")
+        counts_by_kind = {"qemu-system": 0, "emulator": 0, "adb": 0}
+        zombies = 0
+        for line in table:
+            pid, state, command = line.split(None, 2)
+            require(pid.isdigit(), "invalid pid")
+            for kind in counts_by_kind:
+                if command.startswith(kind):
+                    counts_by_kind[kind] += 1
+                    zombies += int(state.startswith("Z"))
+        for kind, count in counts_by_kind.items():
+            record("process_" + kind, count, count > 0)
+        record("zombies", zombies, zombies > 0)
+    except (OSError, sp.SubprocessError, ValueError) as exc:
+        record("process_table", type(exc).__name__, True)
+    if report:
+        report.note(prefix + "_first_issue", issues[0] if issues else "none")
+    return not issues
 
 
 def guard(work):
@@ -97,7 +133,7 @@ def diagnostics(report):
                 report.note(name + "_" + text, value)
 
 
-def teardown(procs):
+def teardown(procs, report=None):
     guest = {}
     if len(procs) == 2 and all(p.poll() is None for p in procs):
         with contextlib.suppress(*TRANSIENT):
@@ -108,23 +144,85 @@ def teardown(procs):
             if tv.matches(SERIAL):
                 tv.device(SERIAL, "emu", "kill", timeout=10)
                 procs[1].wait(timeout=20)
-    for proc in reversed(procs):
-        if proc.poll() is None:
-            proc.terminate()
-            try:
-                proc.wait(timeout=20)
-            except sp.TimeoutExpired:
-                proc.kill()
-                proc.wait(timeout=10)
+    stopped = True
+    for name, proc in reversed(list(zip(("adb", "emulator"), procs))):
+        try:
+            if proc.poll() is None:
+                proc.terminate()
+                try:
+                    proc.wait(timeout=20)
+                except sp.TimeoutExpired:
+                    proc.kill()
+                    proc.wait(timeout=10)
+        except TRANSIENT as exc:
+            stopped = False
+            if report:
+                report.note("shutdown_" + name + "_error", type(exc).__name__)
+        if report:
+            report.note("shutdown_" + name + "_exit", proc.poll())
+    if report:
+        for field, value in guest.items():
+            report.note("guest_" + field, value)
+    require(clean(report, "shutdown") and stopped, "guest cleanup failed")
     for marker in ("emulator", "adb"):
-        if not tv.owned(marker):
-            (tv.STATE / marker).unlink(missing_ok=True)
-    require(clean(), "guest cleanup failed")
-    return guest
+        (tv.STATE / marker).unlink(missing_ok=True)
+
+
+def finish(report, procs, work, identity):
+    from device import readback
+    try:
+        teardown(procs, report)
+        require(all(p.poll() is not None for p in procs), "live handle")
+    except (Exception, SystemExit) as exc:
+        report.note("shutdown_error", type(exc).__name__)
+        report.check("cleanup", "FAIL", "shutdown_unverified")
+        report.note("readback", "unsafe_shutdown")
+        return
+    if len(procs) != 2:
+        report.note("readback", "no_guest")
+        return
+    try:
+        require(identities(work) == identity, "APK changed")
+        require(not work.is_symlink() and (work / "card.img").is_file()
+                and not (work / "card.img").is_symlink(), "invalid image")
+        readback(report, work)
+        report.note("readback", "completed")
+    except (Exception, SystemExit) as exc:
+        report.note("readback_error", type(exc).__name__)
+        report.check("execution", "FAIL", "readback_error")
+
+
+def audit(report):
+    try:
+        ok = clean(report, "audit", keys=True)
+        report.check("cleanup", "PASS" if ok else "FAIL",
+                     "processes_ports_key_absent" if ok else "leak_or_unknown")
+    except Exception as exc:
+        report.note("audit_error", type(exc).__name__)
+        report.check("cleanup", "FAIL", "audit_error")
+    try:
+        diagnostics(report)
+    except Exception as exc:
+        report.note("diagnostics_error", type(exc).__name__)
+        report.check("cleanup", "FAIL", "diagnostics_error")
+
+
+@contextlib.contextmanager
+def guest_session(report, procs, work, identity, remaining):
+    signal.alarm(remaining)
+    try:
+        yield
+    except (Exception, SystemExit) as exc:
+        report.note("guest_error", type(exc).__name__)
+        report.check("execution", "FAIL", type(exc).__name__)
+        raise
+    finally:
+        signal.alarm(0)
+        finish(report, procs, work, identity)
 
 
 def run(report):
-    from device import Experiments, readback
+    from device import Experiments
     name = os.environ["WORK"]
     require(re.fullmatch(r"storage\.[A-Za-z0-9]{8}", name), "unexpected work directory")
     work = Path(".local") / name
@@ -136,7 +234,7 @@ def run(report):
     for package in ("emulator", "system-images/android-36/google-tv/x86_64"):
         props = (Path(os.environ["ANDROID_HOME"]) / package / "source.properties").read_text()
         report.note(package.split("/")[0], re.search(r"^Pkg.Revision\s*=\s*([0-9.]+)", props, re.M)[1])
-    require(clean(), "existing managed state or listener")
+    require(clean(report), "existing managed state or listener")
     tv.STATE.mkdir(parents=True, exist_ok=True)
     procs = []
     remaining = int(os.environ["TDC_START"]) + 25 * 60 - int(time.time())
@@ -147,8 +245,7 @@ def run(report):
 
     signal.signal(signal.SIGALRM, expired)
     signal.signal(signal.SIGTERM, expired)
-    signal.alarm(remaining)
-    try:
+    with guest_session(report, procs, work, identity, remaining):
         procs.append(tv.start("adb", ["adb", "-L", "tcp:localhost:5037", "nodaemon", "server"]))
         for _ in range(20):
             require(procs[0].poll() is None, "ADB exited")
@@ -164,13 +261,8 @@ def run(report):
             "-no-window", "-noaudio", "-no-metrics", "-verbose", "-sdcard", str((work / "card.img").resolve())]))
         ready(report, procs, "boot")
         Experiments(report, work, identity, procs, lambda: ready(report, procs, "reboot")).run()
-    finally:
-        signal.alarm(0)
-        for field, value in teardown(procs).items():
-            report.note("guest_" + field, value)
-        diagnostics(report)
-    readback(report, work)
-    require(identities(work) == identity, "APK changed")
+    require(report.data["checks"]["cleanup"][0] != "FAIL", "unsafe shutdown")
+    require(report.data["checks"]["execution"][0] != "FAIL", "incomplete execution")
     report.check("execution", "PASS", "finished")
 
 
@@ -191,12 +283,7 @@ def main():
             report.check("execution", "FAIL", type(exc).__name__)
             raise SystemExit("Storage experiment failed. See bounded report.") from None
     elif action == "audit":
-        try:
-            diagnostics(report)
-            require(clean() and not list(Path(".local").glob("storage.*/ephemeral.jks")), "leak")
-            report.check("cleanup", "PASS", "processes_ports_key_absent")
-        except Exception as exc:
-            report.check("cleanup", "FAIL", type(exc).__name__)
+        audit(report)
         require(report.path.stat().st_size <= 10 * 1024**2, "oversize evidence")
         with open(os.environ["GITHUB_OUTPUT"], "a") as out:
             print("ready=yes", file=out)

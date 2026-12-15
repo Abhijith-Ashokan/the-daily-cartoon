@@ -54,6 +54,13 @@ public final class Probe extends Activity {
         if (!code.equals("holding") && !code.equals("temporary")) finish();
     }
 
+    // Only fixed field names, enum-like values and counts. No exception messages.
+    private void note(String field, String value) {
+        Log.i("TDCStorage", nonce + " diag " + field + " " + value);
+    }
+
+    private void phase(String step) { note("phase", step); }
+
     private void identify(Uri uri) throws Exception {
         byte[] digest = MessageDigest.getInstance("SHA-256").digest(uri.toString().getBytes("UTF-8"));
         StringBuilder hex = new StringBuilder();
@@ -102,9 +109,20 @@ public final class Probe extends Activity {
                 detached();
                 return;
             }
+            if (command.startsWith("check_")) {
+                permission();
+                return;
+            }
+            if (command.startsWith("hold_") || command.equals("init")) {
+                note("started_pid", Integer.toString(android.os.Process.myPid()));
+                phase("volume");
+            }
             init();
             runProbe();
-        } catch (Exception e) { result("error_" + e.getClass().getSimpleName()); }
+        } catch (Exception e) {
+            note("exception", e.getClass().getSimpleName());
+            result("error_" + e.getClass().getSimpleName());
+        }
     }
 
     private Uri stored(String key) { return Uri.parse(prefs.getString(key, "")); }
@@ -115,16 +133,26 @@ public final class Probe extends Activity {
 
     private void runProbe() throws Exception {
         if (command.equals("init") || command.startsWith("hold_") || command.startsWith("recover_")) {
-            Transaction tx = new Transaction(root, asset("night"), asset("bay"));
+            phase("assets");
+            byte[] incoming = asset("bay");
+            Transaction tx = new Transaction(root, asset("night"), incoming, this::phase);
             if (command.equals("init")) {
                 tx.initialize();
                 result("initialized");
             } else if (command.startsWith("hold_")) {
                 String stage = command.substring(5);
-                initial = stage.equals("media") ? asset("bay")[0] : (byte)'{';
+                initial = stage.equals("media") ? incoming[0] : (byte)'{';
                 held = tx.interrupt(stage);
+                phase("descriptor");
                 require(held.getFD().valid());
+                note("synced_bytes", Long.toString(held.getChannel().size()));
+                require(held.getChannel().size() == (stage.equals("media") ? 65536 : 9));
                 Log.i("TDCStorage", nonce + " pid " + android.os.Process.myPid());
+                // Keep a drawable activity for am start -W while the descriptor stays open.
+                android.widget.TextView status = new android.widget.TextView(this);
+                status.setText("Synthetic write held");
+                setContentView(status);
+                phase("holding");
                 result("holding");
             } else {
                 tx.recover(command.substring(8));
@@ -166,6 +194,7 @@ public final class Probe extends Activity {
                 require("media".equals(movie.getAuthority()) && "media".equals(sidecar.getAuthority()));
                 save("movie", movie);
                 save("sidecar", sidecar);
+                identify(movie);
                 if (command.equals("accept")) {
                     require(movie.equals(getIntent().getData()));
                     if (!accessible(movie, asset("night"))) { result("denied"); break; }
@@ -183,23 +212,6 @@ public final class Probe extends Activity {
                     && !root.exists());
                 result("fresh");
                 break;
-            case "check_item": case "check_external": {
-                boolean item = command.equals("check_item");
-                Uri u = stored(item ? "movie" : "external");
-                result(persisted(u, READ) && accessible(u, asset(item ? "night" : "bay"))
-                    ? "persisted" : "unavailable");
-                break;
-            }
-            case "check_tree": {
-                Uri tree = stored("tree");
-                if (!persisted(tree, READ | WRITE)) { result("unavailable"); break; }
-                try {
-                    verify(stored("treeMovie"), asset("bay"));
-                    scratch(tree);
-                    result("writable");
-                } catch (SecurityException | FileNotFoundException e) { result("unavailable"); }
-                break;
-            }
             case "release_tree": {
                 Uri tree = stored("tree");
                 resolver.releasePersistableUriPermission(tree, READ | WRITE);
@@ -250,8 +262,110 @@ public final class Probe extends Activity {
     }
 
     private boolean accessible(Uri uri, byte[] expected) throws Exception {
-        try { verify(uri, expected); return true; }
-        catch (SecurityException | FileNotFoundException e) { return false; }
+        String field = expected.length > 0 && expected[0] == '{' ? "metadata_open" : "video_open";
+        try { verify(uri, expected); note(field, "exact"); return true; }
+        catch (SecurityException e) { note(field, "security"); return false; }
+        catch (FileNotFoundException e) { note(field, "not_found"); return false; }
+    }
+
+    private String rowState(Uri uri) {
+        try (Cursor rows = resolver.query(uri, new String[]{"_display_name"}, null, null, null)) {
+            if (rows == null) return "null_cursor";
+            return rows.moveToFirst() ? "visible" : "empty";
+        } catch (SecurityException e) { return "security"; }
+        catch (RuntimeException e) { return "query_error"; }
+    }
+
+    // A separate owner query distinguishes a filtered recipient view from
+    // an empty collection or a different MediaStore row after remount.
+    private void inventory(Uri original) throws Exception {
+        Uri collection = MediaStore.Downloads.getContentUri(disk.getMediaStoreVolumeName());
+        try (Cursor rows = resolver.query(collection, new String[]{"_id"},
+                "_display_name=? AND relative_path=?", new String[]{"Owned.mp4", "Download/Probe/"}, null)) {
+            if (rows == null) { note("inventory", "null_cursor"); return; }
+            if (!rows.moveToFirst()) { note("inventory", "empty"); return; }
+            if (rows.getCount() != 1) { note("inventory", "ambiguous"); return; }
+            Uri current = ContentUris.withAppendedId(collection, rows.getLong(0));
+            note("inventory", current.equals(original) ? "same_row" : "different_row");
+            note("inventory_read", readState(current, asset("night")));
+        } catch (SecurityException e) { note("inventory", "security"); }
+        catch (RuntimeException e) { note("inventory", "query_error"); }
+    }
+
+    private String readState(Uri uri, byte[] expected) {
+        if (!"content".equals(uri.getScheme())) return "invalid";
+        try {
+            InputStream in = resolver.openInputStream(uri);
+            if (in == null) return "null_stream";
+            return Arrays.equals(bytes(in), expected) ? "exact" : "mismatch";
+        } catch (SecurityException e) { return "security"; }
+        catch (FileNotFoundException e) { return "not_found"; }
+        catch (IOException e) { return "io_error"; }
+        catch (RuntimeException e) { return "provider_error"; }
+    }
+
+    private void permission() throws Exception {
+        boolean tree = command.equals("check_tree"), owner = command.equals("check_owner");
+        boolean item = owner || command.equals("check_item");
+        require(item || tree || command.equals("check_external"));
+        Uri saved = stored(tree ? "tree" : item ? "movie" : "external");
+        boolean valid = "content".equals(saved.getScheme()) && saved.getAuthority() != null;
+        note("reference", valid ? "content" : "missing_or_invalid");
+        if (valid) identify(saved);
+        phase("grants");
+        boolean match = false, read = false, write = false;
+        try {
+            List<UriPermission> grants = resolver.getPersistedUriPermissions();
+            note("grant_count", Integer.toString(grants.size()));
+            for (UriPermission grant : grants) {
+                if (!grant.getUri().equals(saved)) continue;
+                match = true;
+                read = grant.isReadPermission();
+                write = grant.isWritePermission();
+            }
+            note("grant_match", Boolean.toString(match));
+            note("grant_read", Boolean.toString(read));
+            note("grant_write", Boolean.toString(write));
+        } catch (RuntimeException e) {
+            note("grant_match", "query_error");
+            note("exception", e.getClass().getSimpleName());
+            read = write = false;
+        }
+        phase("volume");
+        try { init(); }
+        catch (Exception e) {
+            note("volume", "unavailable");
+            note("exception", e.getClass().getSimpleName());
+            result("unavailable");
+            return;
+        }
+        note("volume", "mounted");
+        String name = disk.getMediaStoreVolumeName();
+        try { note("registered", Boolean.toString(MediaStore.getExternalVolumeNames(this).contains(name))); }
+        catch (RuntimeException e) { note("registered", "query_error"); }
+        if (owner) inventory(saved);
+        if (!valid) { result("unavailable"); return; }
+        if (item) {
+            try { note("volume_match", Boolean.toString(name.equals(MediaStore.getVolumeName(saved)))); }
+            catch (IllegalArgumentException e) { note("volume_match", "invalid"); }
+        }
+        Uri target = tree ? stored("treeMovie") : saved;
+        phase("query");
+        note("row", "content".equals(target.getScheme()) ? rowState(target) : "invalid");
+        phase("open");
+        String opened = readState(target, asset(item ? "night" : "bay"));
+        note("read", opened);
+        // Never short-circuit the diagnostic open on an absent grant or failed query.
+        if (!opened.equals("exact") || (!owner && (!read || (tree && !write)))) {
+            result("unavailable");
+            return;
+        }
+        if (tree) {
+            phase("scratch");
+            scratch(saved);
+            note("scratch", "exact");
+        }
+        result(tree ? "writable" : owner ? "owner_exact" : "persisted");
     }
 
     private void scan() throws Exception {
