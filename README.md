@@ -6,6 +6,8 @@ A private TV app for a small daily selection of household videos. Today's progra
 
 The accepted, privately published v0.0.1 application is still the runnable product probe. It contains two generated scenes, remote focus and a native player. No managed library, progression, scheduler, server or administration is installed. See the [handoff](docs/HANDOFF_STATUS.md), [runbook](docs/ENVIRONMENT.md#phase-a-probe-runbook), [test status](docs/TEST_PLAN.md) and [historical release review](docs/RELEASE_READINESS.md).
 
+[GitHub Actions acceptance and archived evidence](docs/CLOUD_BUILDS.md) cover the December 14 fixture app on private main. Both Android ABIs compiled. Google TV ran the x86_64 build. See the [separate local experiments](docs/FEASIBILITY_V0.0.2.md) for managed storage.
+
 ## Standalone Android TV workflow
 
 On the prepared Linux host, run the following from the repository root. See the [toolchain and AVD setup](docs/ENVIRONMENT.md#standalone-android-tv-workflow) for a new checkout.

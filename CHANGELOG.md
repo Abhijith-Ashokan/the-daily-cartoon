@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased · v0.0.2 Phase A · 2026-12-15
+
+- Integrated the [accepted cloud workflows](docs/CLOUD_BUILDS.md) through PR #8 with the preserved local feasibility history. Archived and verified the candidate report, playback evidence and both cloud test builds outside tracked source. The v0.0.1 archive and tag remain unchanged.
+- Confirmed app-owned MP4 and JSON coexistence under Downloads on virtual removable storage. Documented denied non-owner reads, process loss during virtual eject and checksum recovery after remount. Added checks for synthetic helper permission scope, restart and reinstall behavior.
+- Retained the architecture review gate. No production storage changes or cloud jobs.
+
 ## Unreleased · v0.0.2 Phase A · 2026-12-14
 
 - Recorded owner acceptance and private publication of v0.0.1. Reconciled the standalone Android TV direction with the original server-first brief.

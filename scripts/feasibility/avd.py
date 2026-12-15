@@ -13,6 +13,7 @@ from verify_playback import changes, video_pixels
 
 SERIAL = "emulator-5580"
 PROBE = "local.tdc.spike"
+OBSERVER = "local.tdc.observer"
 require = tv.require
 
 
@@ -184,6 +185,37 @@ def recovery():
     time.sleep(1)
 
 
+def single_item_access(out, proc):
+    """Only newly installed synthetic helpers in this session's ephemeral guest."""
+    def observe(action):
+        response = shell("am", "start", "-W", "-n", OBSERVER + "/local.tdc.spike.Spike\\$Observer",
+                         "-a", action)
+        require("Status: ok" in response, "observer launch failed")
+        time.sleep(1)
+
+    def reinstall(package, source):
+        require(package in (OBSERVER, PROBE) and proc.poll() is None and tv.owned("emulator")
+                and tv.matches(SERIAL), "unexpected fixture target")
+        path = shell("pm", "path", package).removeprefix("package:")
+        require(re.fullmatch(r"/data/app/[\w./=~+-]+/base\.apk", path), "unexpected helper APK path")
+        require(shell("sha256sum", path).split()[0] == hashlib.sha256(source.read_bytes()).hexdigest(),
+                "helper differs from this test build")
+        require(adb("uninstall", package, timeout=60) == "Success", "fixture removal failed")
+        require("Success" in adb("install", str(source), timeout=90), "fixture reinstall failed")
+        print("reinstalled test helper", package)
+
+    activity("offer")
+    time.sleep(1)
+    shell("am", "force-stop", OBSERVER)
+    observe("grantRestart")
+    reinstall(OBSERVER, out / "observer.apk")
+    activity("afterInstall")
+    time.sleep(1)
+    reinstall(PROBE, out / "probe.apk")
+    observe("returnRefs")
+    time.sleep(1)
+
+
 def run(out):
     for port in (5041, 5580, 5581, 8081):
         require(not tv.listening(port), f"busy port {port}")
@@ -219,6 +251,12 @@ def run(out):
                             "android.intent.action." + action, *([] if action.endswith("TREE") else ["-t", "video/mp4"])))
     for package in ("documentsui", "externalstorage", "providers.media"):
         print(package, shell("pm", "list", "packages", package))
+    for action, mime in (("android.intent.action.GET_CONTENT", "video/mp4"),
+                         ("android.provider.action.PICK_IMAGES", "video/*")):
+        print(action, shell("cmd", "package", "resolve-activity", "--brief", "-a", action, "-t", mime))
+    for package in (PROBE, OBSERVER):
+        require("package:" + package not in shell("pm", "list", "packages", "-u", package).splitlines(),
+                "refusing to replace a pre-existing helper")
     for name in ("probe", "observer", "player"):
         require("Success" in adb("install", "-r", str(out / (name + ".apk")), timeout=90), "install failed")
     try:
@@ -233,10 +271,11 @@ def run(out):
             playback(out)
         finally:
             recovery()
+        single_item_access(out, proc)
     finally:
         log = adb("logcat", "-d", "-v", "brief", "TDCSpike:I", "*:S")
         print(log)
-        pid = shell("pidof", tv.APP)
+        pid = shell("pidof", tv.APP, "||", "true")
         if pid.isdigit():
             errors = adb("logcat", "-d", "--pid=" + pid, "*:W")
             print("causes", sorted(set(re.findall(r"Caused by: ([A-Za-z0-9.$_]+)", errors))))
@@ -245,7 +284,9 @@ def run(out):
                 if kind in errors:
                     print("player log contains", kind)
     for marker in ("sink removable=true", "MediaStore updated=1 renamed and moved=true",
-                   "remounted partial bytes=", "ready count=2"):
+                   "remounted partial bytes=65536 ready count=2", "grantRestart persisted=",
+                   "afterInstall persisted=0", "afterInstall video unavailable",
+                   "reinstalled owner cached rows=0", "ownerReinstalled video "):
         require(marker in log, "Missing AVD evidence: " + marker)
     for label in ("video", "downloadsJson", "downloadsVideo", "moviesJson"):
         if label != "video" and label + " write failed " in log:

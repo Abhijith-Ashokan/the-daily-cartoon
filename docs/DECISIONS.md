@@ -18,6 +18,10 @@ The owner confirms v0.0.1 acceptance and private publication. Begin standalone-f
 
 Preserve existing GitHub CI and extend validation within free allowances. No release, push or tag authorization. See [handoff](HANDOFF_STATUS.md) for synchronization status. The [review report](FEASIBILITY_V0.0.2.md#owner-decisions-before-phase-b) lists pending choices. Neither the virtual SD card nor an intent resolver qualifies a TV for standalone use.
 
+## Cloud infrastructure accepted · 14 December 2026
+
+The owner accepted the four workflows on private main at `56a17da`. Keep source checks automatic and hosted native validation manual, scoped to free Linux minutes and available artifact storage. Reuse an existing ABI build when the source matches. Do not mix the local debug key with the cloud candidate evidence or infer release signing. Preserve the laptop's dedicated loopback ADB, AVD and memory limits. See [accepted runs and resource policy](CLOUD_BUILDS.md). Local evidence preservation and reconciliation completed December 15 without dispatching new jobs.
+
 ## Historical v0.0.1 technical choices
 
 - Trial one Expo/React Native TV app with expo-video. The Android TV emulator ran the shared probe. Keep tvOS feasibility open until compilation and remote testing on Apple hardware or simulator. Native platform adapters and any split into separate apps require evidence and owner review for major changes.

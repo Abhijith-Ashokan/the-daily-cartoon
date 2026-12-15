@@ -15,6 +15,10 @@ Owner's revised sequence. Scope describes goals. [Handoff](HANDOFF_STATUS.md) an
 | v0.2.0 | Samsung Tizen, LG webOS and Amazon Fire TV expansion subject to independent platform gates including separate Fire OS and Vega OS checks. |
 | v1.0.0 | Public release subject to security review, production readiness, certification and separate authorization. |
 
+## Accepted infrastructure · 14 December 2026
+
+[GitHub Actions through PR #8](CLOUD_BUILDS.md) is the accepted baseline for source checks, per-ABI manual test builds, exact x86_64 emulator playback and same-source candidate validation. Preserve the existing workflows and short retention. Prefer reusing matching evidence and avoid rerunning accepted jobs. These runs cover the foundation commit only. Phase A still requires review, and later managed storage changes need their own runtime evidence. ARM64 hardware, actual USB, household LAN, tvOS, production signing and public release remain independent gates.
+
 ## Publication gate
 
 Recheck the exact candidate, history, ignored artifacts, locks, privacy findings and unresolved evidence. Preserve prior commitments and disclosures. Acceptance does not authorize tagging, pushing, repository operations or store submission. Seek separate explicit approval for each release action.

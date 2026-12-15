@@ -79,12 +79,24 @@ public class Spike extends Activity {
             checkRows(this, getSharedPreferences("rows", MODE_PRIVATE).getAll(), action);
             return;
         }
-        if ("observe".equals(action)) {
-            Intent test = new Intent().setClassName("local.tdc.observer", Observer.class.getName());
-            // String extras only. No ClipData, URI grants or shared user ID.
+        if ("observe".equals(action) || "afterInstall".equals(action) || "offer".equals(action)) {
+            Intent test = new Intent(action).setClassName("local.tdc.observer", Observer.class.getName());
+            // Only "offer" grants access, and only to the owner's synthetic video.
             getSharedPreferences("rows", MODE_PRIVATE).getAll().forEach((key, value) ->
                     test.putExtra(key, value.toString()));
-            startActivity(test);
+            if ("offer".equals(action)) {
+                test.setData(Uri.parse(test.getStringExtra("video")));
+                test.addFlags(READ | Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                        | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+            }
+            try { startActivity(test); }
+            catch (SecurityException e) { Log.i(TAG, "grant offer denied"); }
+            return;
+        }
+        if ("ownerReinstalled".equals(action)) {
+            Log.i(TAG, "reinstalled owner cached rows=" + getSharedPreferences("rows", MODE_PRIVATE)
+                    .getAll().size() + " private clip=" + new File(volume(this), "ready/bay.mp4").exists());
+            checkRows(this, readExtras(getIntent()), "ownerReinstalled");
             return;
         }
         if ("media".equals(action)) {
@@ -218,17 +230,50 @@ public class Spike extends Activity {
         }
     }
 
-    // Same test code, distinct package without media permissions. No uninstall required.
+    static java.util.Map<String, String> readExtras(Intent intent) {
+        java.util.Map<String, String> rows = new java.util.HashMap<>();
+        for (String key : ROWS) {
+            if (!intent.hasExtra(key)) continue;
+            rows.put(key, intent.getStringExtra(key));
+            rows.put(key + "Digest", intent.getStringExtra(key + "Digest"));
+        }
+        return rows;
+    }
+
+    // Same fixture code, distinct package without media permissions.
     public static class Observer extends Activity {
         @Override public void onCreate(Bundle state) {
             super.onCreate(state);
-            java.util.Map<String, String> rows = new java.util.HashMap<>();
-            for (String key : ROWS) {
-                if (!getIntent().hasExtra(key)) continue;
-                rows.put(key, getIntent().getStringExtra(key));
-                rows.put(key + "Digest", getIntent().getStringExtra(key + "Digest"));
+            SharedPreferences saved = getSharedPreferences("references", MODE_PRIVATE);
+            String action = getIntent().getAction();
+            if ("returnRefs".equals(action)) {
+                // Supply the original strings to the freshly reinstalled owner without a grant.
+                Intent back = new Intent("ownerReinstalled").setClassName("local.tdc.spike", Spike.class.getName());
+                saved.getAll().forEach((key, value) -> back.putExtra(key, value.toString()));
+                startActivity(back);
+                finish();
+                return;
             }
-            checkRows(this, rows, "observer");
+            if ("observe".equals(action) || "afterInstall".equals(action)) {
+                SharedPreferences.Editor editor = saved.edit();
+                readExtras(getIntent()).forEach(editor::putString);
+                editor.commit();
+            }
+            if ("offer".equals(action)) {
+                Uri row = getIntent().getData();
+                if (row != null && row.toString().equals(saved.getString("video", null))) {
+                    try {
+                        getContentResolver().takePersistableUriPermission(row,
+                                READ | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+                    } catch (SecurityException e) { Log.i(TAG, "take grant denied"); }
+                }
+            }
+            String label = "observe".equals(action) ? "observer" : action;
+            Log.i(TAG, label + " persisted=" + getContentResolver().getPersistedUriPermissions().size());
+            for (UriPermission grant : getContentResolver().getPersistedUriPermissions()) {
+                Log.i(TAG, label + " read=" + grant.isReadPermission() + " write=" + grant.isWritePermission());
+            }
+            checkRows(this, saved.getAll(), label);
             finish();
         }
     }

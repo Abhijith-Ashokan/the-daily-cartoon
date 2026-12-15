@@ -1,20 +1,21 @@
-# v0.0.2 Phase A · 14 December 2026
+# v0.0.2 Phase A · 15 December 2026
 
 **Owner review gate.** [Findings and required decisions](FEASIBILITY_V0.0.2.md) · [architecture reconciliation](ADR_STANDALONE_ARCHITECTURE.md) · [next plan](V0.0.2_IMPLEMENTATION_PLAN.md) · [commands](ENVIRONMENT.md#phase-a-probe-runbook). No Phase B implementation, external server, new SDK, production listener, scheduling or progression. No tag or push.
 
 The owner confirmed v0.0.1 acceptance and private publication. Started from clean main at `fa4e949`, equal to the accepted tag and locally cached origin/main. The archive, app, lockfiles, native configuration and memory guards are preserved. Phase A files are checkpointed locally on `codex/v0.0.2-feasibility`. See `git log -1 --oneline` and `git status --short --branch`.
 
-## CI reconciled · 14 December 2026
+## Private main and evidence reconciled · 15 December 2026
 
-The owner authenticated Git and fetched origin/main. Verified the full merge ID `c74f6e984b2089108ae6e1ce278966beb7ed28af`. The only new path since the tag was [the workflow](../.github/workflows/ci.yml). Fast-forwarded local main and merged it into the feasibility branch at `f7e55a9`, preserving `927d790` and both histories. No conflicts, reset, push or tag change. The earlier credential blocker is resolved.
+GitHub reported the repository private with default branch main. After PR #1 was merged locally at `f7e55a9`, fetched `origin main` with `--no-tags` and confirmed PRs #2–#8 through `56a17daef61a42a5478d3723dd509d58f014a22a`. Saved the in-flight probes at `e5332c3`, fast-forwarded main and merged it into the feasibility branch at `9403948`. Both parents and original checkpoint `927d790` remain reachable. No conflicts or lost changes. Verified all four workflows match the accepted main, and laptop ADB, AVD controls and the accepted tag remain unchanged.
 
-The existing job invokes `bash scripts/check.sh`. Extended coverage through that entry point with disposable host fixtures, a check of the probe manifests and syntax checks for the AVD runner and preparation script. The workflow file and runner allocation are unchanged. Validated commands on the prepared local host, including the independent QA frozen install and the app frozen install in a clean temporary directory. No hosted job was dispatched.
+[Cloud acceptance, exact runs and archive inventory](CLOUD_BUILDS.md) covers the owner's December 14 acceptance. Preserved original archives 16814988481, 16814921930, 16814032716 and 16813911958 with metadata and checksums outside source control. Verified four GitHub archive digests, ZIP integrity, both APK hashes against the candidate and the exact x86_64 playback linkage. No workflow was dispatched. Routine tests run through existing scripts. No publication or paid work.
 
 ```sh
-git merge-base --is-ancestor 927d790 HEAD
-git merge-base --is-ancestor c74f6e984b2089108ae6e1ce278966beb7ed28af HEAD
-git diff --exit-code origin/main -- .github/workflows/ci.yml
-git diff --exit-code v0.0.1 -- tv-app scripts/qa
+git merge-base --is-ancestor e5332c3 HEAD
+git merge-base --is-ancestor 56a17daef61a42a5478d3723dd509d58f014a22a HEAD
+git diff --exit-code 56a17da -- .github/workflows scripts/build-tv.sh scripts/verify_apk.py scripts/test_verify_apk.py
+git diff --exit-code v0.0.1 -- tv-app scripts/qa scripts/android-tv.sh scripts/tv_device.py scripts/test-tv.sh scripts/tv-env.sh scripts/stop-tv.sh
+(cd builds/cloud-acceptance/2026-12-14-56a17da && sha256sum -c SHA256SUMS)
 git status --short --branch
 ```
 
@@ -22,13 +23,16 @@ git status --short --branch
 
 | Check | Result |
 |---|---|
-| Host | `./scripts/check.sh` passed two full synthetic decodes, 6 host storage tests, one probe manifest check, 7 transport and 7 simulated component tests, ESLint and isolated type check. Full `pnpm run typecheck` and `pnpm run lint` passed with the pinned dependencies. Both app type checks and the Expo compatibility check passed. The clean install reused 464 packages with zero downloads and a byte-identical lock. |
+| Host | `./scripts/check.sh` passed two full synthetic decodes, 6 host storage tests, one probe manifest check, 7 transport and 7 simulated component tests, ESLint and isolated type check. All 7 ABI verifier cases passed separately. Full `pnpm run typecheck` and `pnpm run lint` passed with the pinned dependencies. Both app type checks and the Expo compatibility check passed. The clean install reused 464 packages with zero downloads and a byte-identical lock. |
 | Source and archive | Installed and generated Android and tvOS markers, Bash syntax, Python compilation, whitespace, both unchanged locks, ignored outputs, APK signature, SHA256SUMS, build comparison and embedded fixtures passed. |
-| Android TV | Final read-only API 36 Google TV probe exited 0. Virtual FAT32 removable volume, MediaStore owned-video rename/move, native inspection, thumbnail, bounded ADB-forwarded test writes, scoped expo-video playback, paused seek, resume, Back, revoked access error and virtual eject/remount observed. Managed AVD and ADB stopped. |
-| Android blockers | **No working system tree picker** on this image. No persisted grant proof, portable recovery in the app, actual USB, LAN, ARM build, audible output, physical remote, long session or installed-library offline acceptance. |
+| Android TV | Read-only API 36 Google TV storage run phase-a.SteIJunC exited 0. Virtual FAT32 removable volume, MediaStore owned-video rename/move, native inspection, thumbnail, bounded ADB-forwarded test writes, scoped expo-video playback, paused seek, resume, Back, revoked access error and virtual eject/remount observed. Owned MP4 and JSON coexisted under Downloads and reopened after restart and remount. A second package without grants was denied. An open write lost process state on eject and left a 64 KiB partial. Managed AVD and ADB stopped. |
+| Next experiment · blocked | Single-video grant and reinstall helpers compiled and signed in `phase-a.zZf3EMdR`. Host KVM available. Preflight exited 1 at 2,853 and 2,851 MiB. No new runtime evidence for these cases. No emulator launched. |
+| Android blockers | **No working system tree picker** on this image. No persistent directory authorization, portable recovery in the app, actual USB, LAN, physical ARM64 runtime, audible output, physical remote, long session or installed-library offline acceptance. |
 | Apple TV | Generated target markers only. Native compilation and runtime still blocked on Linux. Later platforms untested. |
 
 Updated the root guidance, canonical documents, dedicated design proposals and [test matrix](TEST_PLAN.md). [Host fixtures](../scripts/feasibility/fixtures.py) are independent of TDC. The [AVD harness](../scripts/feasibility/avd.py), helper and preparation script are test-only. Test APKs, SD images and screenshots remain ignored. No personal media or physical drive used.
+
+**Resume Phase A** with the prepared run under the [existing guard](ENVIRONMENT.md#phase-a-probe-runbook) once at least 3,072 MiB is available. Record the single-item offer, process restart, disposable helper reinstalls and discovery results separately from the December 14 evidence. Keep the existing tree-picker failure open.
 
 **Next gate** · Obtain explicit owner decisions on qualified TVs and pickerless support, core and persistence choices, recovery scope, physical test authorization and network trust before implementing the library. Existing v0.0.1 limitations follow for provenance.
 

@@ -235,6 +235,19 @@ Set TV_SCHEME and TV_UDID from the generated workspace and available Apple TV si
 
 Generated directories must be reviewed before regeneration. Do not use destructive clean prebuild on a tree with unreviewed changes.
 
+## Accepted GitHub Actions environment
+
+Use [cloud build operations and archived evidence](CLOUD_BUILDS.md) for all four workflows, exact run IDs, retention and current limitations. The private main baseline is `56a17da`. Prefer existing cloud artifacts or a justified manual native job for available source within free allowances. No cloud job can validate unpublished local probes. Do not duplicate acceptance or publish to initiate testing.
+
+The hosted Google TV job uses KVM, SwiftShader, one ADB server on 5037 and four consecutive readiness successes before installation. Its disk reclamation and KVM changes are for disposable hosted Linux runners only. The laptop uses the isolated ADB server on 5041, emulator console 5580, serial tasks and the 3 GiB launch check. Leave unrelated ADB instances intact. Local builds default to x86_64. The accepted scripts support a separate arm64-v8a build via TDC_ANDROID_ABI. Preserve existing build output first.
+
+On December 15 the CLI launcher for the system snap could not start in this session. The existing Git credential helper pointed to a working GitHub CLI executable. Used it for read-only API requests without displaying credentials. Downloaded GitHub artifact ZIPs by ID into the ignored directory and compared each with its artifact metadata digest. No CLI or system configuration changes. Verify locally with:
+
+```sh
+(cd builds/cloud-acceptance/2026-12-14-56a17da && sha256sum -c SHA256SUMS)
+(cd builds/v0.0.1/android-tv && sha256sum -c SHA256SUMS)
+```
+
 ## Phase A probe runbook
 
 Use the existing checkout from the project root. No cloud services or additional SDKs. The shell blocks below are separate so the TV operation lock is released between jobs. The local archive and generated targets are prerequisites for the native experiment only. Do not fetch or upload an APK.
@@ -253,6 +266,7 @@ git diff --check
   pnpm -v
   python3 -V
   ./scripts/check.sh
+  python3 scripts/test_verify_apk.py
   (cd tv-app && pnpm run typecheck && pnpm run lint)
   python3 scripts/verify_tv.py --installed --android --tvos
   python3 -m py_compile scripts/*.py scripts/feasibility/*.py
@@ -269,7 +283,7 @@ git diff --check
 )
 ```
 
-For just the six host cases after generating synthetic clips, use `.venv/bin/python scripts/feasibility/fixtures.py`. On this laptop use Node 24.24.0, pnpm 11.25.0, isolated Python 3.14.4, JDK 17, SDK 37.0, build tools 37.0.0 and the existing API 36 Google TV image. The ordinary restricted shell lacks /dev/kvm. Use the approved host context for preflight, launch and shutdown. Never lower the 3,072 MiB available guard.
+For the six storage cases and manifest check after generating synthetic clips, use `.venv/bin/python scripts/feasibility/fixtures.py`. On this laptop use Node 24.24.0, pnpm 11.25.0, isolated Python 3.14.4, JDK 17, SDK 37.0, build tools 37.0.0 and the existing API 36 Google TV image. The ordinary restricted shell lacks /dev/kvm. Use the approved host context for preflight, launch and shutdown. Never lower the 3,072 MiB available guard.
 
 ```bash
 bash scripts/feasibility/prepare.sh
@@ -284,6 +298,8 @@ bash scripts/feasibility/prepare.sh
 ./scripts/stop-tv.sh
 ```
 
-The measured final run used `RUN=phase-a.rVXmsow5`. Preparation uses javac, d8, aapt2, zip, zipalign, the generated template debug key, apksigner and [mksdcard](https://developer.android.com/tools/mksdcard). It verifies the archive, generates an isolated Metro entry temporarily under ignored assets, changes only the first source in the new bundle, and signs a new copy outside the native build. No change to the archived APK. Allow about 350 MiB per run under .local. The [emulator CLI](https://developer.android.com/studio/run/emulator-commandline) attaches the new 256 MiB FAT32 file at boot. An early read-only `fsck.fat -n` on a fresh SDK image warned about the volume label and free cluster summary. No repairs. Guest mount and usable-byte observations are reported separately.
+The December 15 helper APKs are already prepared. Both attempts stopped during preflight before guest startup. To resume on this checkout, skip preparation, set `RUN=phase-a.zZf3EMdR` and run the subshell above with sufficient headroom. It includes the existing synthetic storage checks, then tests a separate app receiving a one-item offer and compares access after fresh helper installations. Do not treat this as a SAF tree or cross-device recovery pass. The local guest is necessary for these unpublished changes. No cloud dispatch is needed.
 
-Only run this on a dedicated, idle HouseholdTV720. The harness requires free 5041, 5580, 5581 and 8081, verifies Leanback and API 36 and starts its own headless read-only AVD instance. It temporarily installs a test helper and a same-package player copy inside that instance. No physical input devices or disks are forwarded. It uses sm list-disks/list-volumes, package resolution, a real activity result, ADB dynamic TCP forwarding, foreground-checked key events and screenshots. It unmounts and remounts only the single public virtual disk. It removes the forward and uses the managed shutdown checks. Never install these APKs on household devices or ship the test handler. Review the focused Back, denial and return screenshots under the ignored run folder and compare tagged observations with the [report](FEASIBILITY_V0.0.2.md). No credentials or raw device logs belong in Git.
+The original player experiment used `RUN=phase-a.rVXmsow5`. Use a fresh preparation for the expanded probe. Preparation uses javac, d8, aapt2, zip, zipalign, the generated template debug key, apksigner and [mksdcard](https://developer.android.com/tools/mksdcard). It verifies the archive, generates an isolated Metro entry temporarily under ignored assets, changes only the first source in the new bundle, and signs a new copy outside the native build. No change to the archived APK. Allow about 350 MiB per run under .local. The [emulator CLI](https://developer.android.com/studio/run/emulator-commandline) attaches the new 256 MiB FAT32 file at boot. An early read-only `fsck.fat -n` on a fresh SDK image warned about the volume label and free cluster summary. No repairs. Guest mount and usable-byte observations are reported separately.
+
+Only run this on a dedicated, idle HouseholdTV720. The harness requires free 5041, 5580, 5581 and 8081, verifies Leanback and API 36 and starts its own headless read-only AVD instance. It temporarily installs two synthetic helpers with distinct package identities and a same-package player copy inside that instance. The reinstall experiment rejects pre-existing helpers and checks each helper APK hash before removing and reinstalling only that disposable package. It never uninstalls the TV player. No physical input devices or disks are forwarded. It uses sm list-disks/list-volumes, package resolution, a real activity result, ADB dynamic TCP forwarding, foreground-checked key events and screenshots. It unmounts and remounts only the single public virtual disk. It removes the forward and uses the managed shutdown checks. Never install these APKs on household devices or ship the test handler. Review the focused Back, denial and return screenshots under the ignored run folder and compare tagged observations with the [report](FEASIBILITY_V0.0.2.md). No credentials or raw device logs belong in Git.

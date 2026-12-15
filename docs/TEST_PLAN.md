@@ -9,17 +9,23 @@ See [measured results](FEASIBILITY_V0.0.2.md) and [commands](ENVIRONMENT.md#phas
 | Failure or requirement | Phase A result | Remaining acceptance test |
 |---|---|---|
 | Offline direct play | Pass for scoped virtual-card file without Metro | Disconnect internet and LAN, cold boot the actual index, test long seeks, resume, replay, Restart, storage deltas and audio. |
-| Storage loss during playback or import | Partial. Virtual unmount/remount between operations, injected host I/O failure and interrupted Android writes | Detach during long unbuffered play, copy, verification, move and snapshot. No substitute, phantom completion or partial playback. Reopen after verified rebind. |
+| Storage loss during playback or import | Partial. Virtual eject with an open, synced 64 KiB stage lost writer state. Partial retained, ready count unchanged, three owned digests recovered after remount. Host I/O errors also injected | Detach during long unbuffered play, copy, verification, move and snapshot. No substitute, phantom completion or partial playback. Reopen after verified rebind. |
 | Permission revocation | Partial. Provider read revocation produced focused playback error | Acquire a real tree, force-stop, reboot, revoke while idle and active, retry only after fresh grant. |
 | Application termination | Partial. Abrupt host writer exit rolled back SQLite and retained stage | Kill Android app at every transition. Reopen idempotently with originals intact and one committed identity. |
 | Space and interruptions | Partial. Injected ENOSPC, rejected excess request, bad digest and cut session | Exhaust a disposable volume, test unknown space, >4 GiB sizes where supported, cancellation, standby, expiry, retry and orphan reconciliation. |
 | Duplicate content and collisions | Partial. Host hash uniqueness, exclusive open and HTTP 409 | Reimport renamed media, same episode with different bytes, repeated segments, ambiguous folders, case and normalization conflicts. No silent replacement. |
 | Invalid names or media | Partial. Traversal request rejected and FFprobe rejected bad bytes | Malformed Unicode, absolute paths, links, overlong and reserved names, broken tracks, unsupported codecs, opaque or nonseekable sources. Route to review. |
 | Database and portable recovery | Partial. 500 fixture rows, clean rebuild from snapshot and incomplete generation rejected | Corrupt DB and manifests, rollback migrations, restore actual portable IDs and verify every asset. Never reauthorize from a drive. |
-| Same or different drive | Partial. Host identity mismatch and returning marker, virtual volume state changes | Swap drives and clones, rebind existing library, no write before match. |
-| Reinstall and other TV | Blocked for portable tree | Fresh authorization after uninstall and on another supported TV. Test independent recovery, stale grants and missing files. |
+| Same or different drive | Partial. Host identity mismatch and returning marker, virtual volume state changes and owned URI rereads | Swap drives and clones, rebind existing library, no write before match. |
+| Reinstall and other TV | Blocked. Single-item grant and helper reinstall APKs prepared. Two starts refused by memory guard. No real tree on this image. | Fresh authorization after uninstall and on another supported TV. Test independent recovery, stale grants and missing files. |
 | Physical USB and LAN | Blocked | Record manufacturer, model, firmware, port current, filesystem, write and seek results, remote input and optional paired LAN session separately. |
 | Apple TV | Generated target markers pass, native build and runtime blocked on Linux | Connected-mode milestone on Mac, simulator and physical TV. |
+
+## Accepted infrastructure and additional local regression coverage
+
+The [December 14 baseline](CLOUD_BUILDS.md) passed source CI (49399145169), x86_64 build (49401072480), ARM64 build (49401087281), Google TV playback (49403863181) and candidate validation (49404981555). Only the x86_64 APK ran. On December 15, checked the archived evidence locally without rerunning acceptance. The expanded local suite passed 7 fixture/manifest tests, 14 Node tests and 7 disposable ABI verifier cases (28 total), both decodes, full TypeScript, isolated types and ESLint. The ABI tests use mock badging and ZIP fixtures. The actual APK evidence is separate.
+
+The scoped-storage follow-up recorded a failed JSON write through MediaStore.Files in Movies, successful owned JSON and MP4 rows together under Downloads, successful restart and remount digest checks and denied non-owner opens. Use a fresh read-only run with the two helper package names absent. Retain the authorization boundaries and see [detailed results](FEASIBILITY_V0.0.2.md) before approving any layout changes.
 
 ## Source CI
 
