@@ -2,7 +2,9 @@
 # Build the embedded, debug-key-signed release variant for local TV testing.
 set -euo pipefail
 source "$(dirname "$0")/tv-env.sh"
-[[ $# == 0 ]] || die "Usage: ./scripts/build-tv.sh"
+[[ $# == 0 ]] || die "Usage: TDC_ANDROID_ABI=arm64-v8a ./scripts/build-tv.sh (default: x86_64)"
+abi="${TDC_ANDROID_ABI:-x86_64}"
+case "$abi" in x86_64|arm64-v8a) ;; *) die "Unsupported Android ABI: $abi" ;; esac
 if port_in_use 5580 || [[ -e "$state/emulator" ]]; then
   die "Stop the TV emulator before building. Use ./scripts/stop-tv.sh for a managed run."
 fi
@@ -34,9 +36,13 @@ GRADLE
   cd tv-app/android
   ./gradlew --init-script "$state/bundle.gradle" --no-daemon --no-parallel --max-workers=1 \
     -Dorg.gradle.jvmargs="-Xmx1152m -XX:MaxMetaspaceSize=448m -XX:+UseSerialGC" \
-    -Pkotlin.compiler.execution.strategy=in-process -PreactNativeArchitectures=x86_64 \
+    -Pkotlin.compiler.execution.strategy=in-process -PreactNativeArchitectures="$abi" \
     -Pandroid.enableMinifyInReleaseBuilds=false :app:assembleRelease
 )
-check_apk "$apk"
+check_apk "$apk" --abi "$abi"
 sha256sum "$apk"
-echo "Local test build ready. Run ./scripts/test-tv.sh --verify before archiving."
+if [[ "$abi" == x86_64 ]]; then
+  echo "Local test build ready. Run ./scripts/test-tv.sh --verify before archiving."
+else
+  echo "ARM64 test build ready. Physical ARM64 TV runtime validation is required."
+fi

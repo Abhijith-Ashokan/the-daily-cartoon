@@ -1,0 +1,377 @@
+name: Google TV playback validation
+
+# Run only when explicitly requested. Test an existing build rather than recompiling.
+on:
+  workflow_dispatch:
+    inputs:
+      build_run_id:
+        description: 'Successful Android TV test APK workflow run ID (main)'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: tdc-google-tv-validation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  playback:
+    name: Google TV x86_64 offline playback
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Identify successful source build
+        id: source
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD_RUN_ID: ${{ inputs.build_run_id }}
+        run: |
+          set -euo pipefail
+          [[ "$BUILD_RUN_ID" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN_ID" > "$RUNNER_TEMP/tdc-build-run.json"
+          # Accept only successful manual Android builds from this repository's main branch.
+          jq -e --arg repo "$GITHUB_REPOSITORY" '
+            .repository.full_name == $repo and
+            .head_repository.full_name == $repo and
+            .head_branch == "main" and
+            .path == ".github/workflows/android-build.yml" and
+            .event == "workflow_dispatch" and
+            .status == "completed" and .conclusion == "success"
+          ' "$RUNNER_TEMP/tdc-build-run.json" >/dev/null
+          sha="$(jq -er .head_sha "$RUNNER_TEMP/tdc-build-run.json")"
+          attempt="$(jq -er .run_attempt "$RUNNER_TEMP/tdc-build-run.json")"
+          [[ "$sha" =~ ^[0-9a-f]{40}$ && "$attempt" =~ ^[0-9]+$ ]]
+          printf 'sha=%s\nartifact=tdc-android-x86_64-%s-%s\n' "$sha" "$sha" "$attempt" >> "$GITHUB_OUTPUT"
+          echo "Validating build run $BUILD_RUN_ID at $sha (attempt $attempt)"
+
+      - name: Checkout matching source and playback harness
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ steps.source.outputs.sha }}
+          persist-credentials: false
+
+      - name: Download and verify the exact build artifact
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD_RUN_ID: ${{ inputs.build_run_id }}
+          ARTIFACT_NAME: ${{ steps.source.outputs.artifact }}
+          SOURCE_SHA: ${{ steps.source.outputs.sha }}
+        run: |
+          set -euo pipefail
+          folder="$RUNNER_TEMP/tdc-input"
+          mkdir "$folder"
+          gh run download "$BUILD_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "$ARTIFACT_NAME" --dir "$folder"
+          cd "$folder"
+          # Verify only the expected APK, not arbitrary paths from the checksum file.
+          test -f the-daily-cartoon-x86_64.apk
+          test -f BUILD_INFO.txt
+          test -f SHA256SUMS
+          expected="$(awk '$2 == "the-daily-cartoon-x86_64.apk" {print $1}' SHA256SUMS)"
+          [[ "$expected" =~ ^[0-9a-f]{64}$ ]]
+          printf '%s  the-daily-cartoon-x86_64.apk\n' "$expected" | sha256sum -c -
+          grep -Fx "Commit: $SOURCE_SHA" BUILD_INFO.txt
+          grep -Fx 'ABI: x86_64' BUILD_INFO.txt
+          cd "$GITHUB_WORKSPACE"
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          mkdir -p tv-app/android/app/build/outputs/apk/release
+          install -m 0644 "$folder/the-daily-cartoon-x86_64.apk" tv-app/android/app/build/outputs/apk/release/app-release.apk
+          printf 'TDC_APK_SHA=%s\n' "$expected" >> "$GITHUB_ENV"
+
+      - name: Require hardware acceleration on disposable runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          # GitHub's documented KVM setup, applied only to the disposable runner.
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          sudo udevadm settle --timeout=10
+          ls -l /dev/kvm || true
+          if [[ ! -c /dev/kvm || ! -r /dev/kvm || ! -w /dev/kvm ]]; then
+            echo '::error::KVM device missing or inaccessible on the hosted runner.'
+            exit 1
+          fi
+          echo 'KVM device permissions passed.'
+          grep '^MemAvailable:' /proc/meminfo
+          if ! awk '/^MemAvailable:/ {exit !($2 >= 3145728)}' /proc/meminfo; then
+            echo '::error::Less than 3 GiB host memory available.'
+            exit 1
+          fi
+          test -x "${JAVA_HOME_17_X64:?Java 17 is required}/bin/java" || { echo '::error::Java 17 executable unavailable.'; exit 1; }
+          "$JAVA_HOME_17_X64/bin/java" -version
+          printf 'JAVA_HOME=%s\n' "$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+          printf '%s/bin\n' "$JAVA_HOME_17_X64" >> "$GITHUB_PATH"
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+          ffmpeg -version
+          ffprobe -version
+
+      - name: Reclaim disk space on disposable hosted runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Never run these removals on a self-hosted runner or owner's laptop.
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "${GITHUB_ACTIONS:-}" = true
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          test "$(realpath "$sdk")" = /usr/local/lib/android/sdk
+          df -h "$GITHUB_WORKSPACE" "$sdk"
+          # The playback-only job needs no NDK, .NET or Haskell toolchains.
+          # Retain Java, build-tools, platform-tools, emulator and TV images.
+          for directory in "$sdk/ndk" /usr/share/dotnet /usr/local/.ghcup /opt/ghc; do
+            if [[ -d "$directory" && ! -L "$directory" ]]; then
+              echo "Removing unused preinstalled toolchain: $directory"
+              sudo du -sh "$directory"
+              sudo rm -rf -- "$directory"
+            fi
+          done
+          df -h "$GITHUB_WORKSPACE" "$sdk"
+
+      - name: Provision Google TV emulator and exact TV image
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          test -n "$sdk" && test -d "$sdk"
+          export ANDROID_HOME="$sdk" ANDROID_SDK_ROOT="$sdk"
+          export ANDROID_USER_HOME="$PWD/.local/android-user" ANDROID_AVD_HOME="$PWD/.local/avd"
+          mkdir -p "$ANDROID_USER_HOME" "$ANDROID_AVD_HOME" "$PWD/.local/expo-home"
+          printf 'ANDROID_HOME=%s\nANDROID_SDK_ROOT=%s\nANDROID_USER_HOME=%s\nANDROID_AVD_HOME=%s\n' \
+            "$sdk" "$sdk" "$ANDROID_USER_HOME" "$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
+          manager="$(command -v sdkmanager || true)"
+          if [[ -z "$manager" ]]; then
+            manager="$(find "$sdk/cmdline-tools" -path '*/bin/sdkmanager' -type f | sort | tail -n 1)"
+          fi
+          test -x "$manager"
+          avdmanager="$(dirname "$manager")/avdmanager"
+          test -x "$avdmanager"
+          image='system-images;android-36;google-tv;x86_64'
+          packages=('platform-tools' 'emulator' 'build-tools;37.0.0' "$image")
+          missing=()
+          for package in "${packages[@]}"; do
+            directory="${package//;/\/}"
+            [[ -f "$sdk/$directory/package.xml" ]] || missing+=("$package")
+          done
+          if (( ${#missing[@]} )); then
+            # Existing hosted image license state only; no automatic license acceptance.
+            "$manager" --sdk_root="$sdk" --install "${missing[@]}" </dev/null
+          fi
+          for package in "${packages[@]}"; do
+            directory="${package//;/\/}"
+            test -f "$sdk/$directory/package.xml"
+          done
+          "$sdk/emulator/emulator" -accel-check
+          "$avdmanager" list device > "$RUNNER_TEMP/tdc-avd-devices.txt"
+          grep -F 'tv_720p' "$RUNNER_TEMP/tdc-avd-devices.txt"
+          # The answer is for the custom hardware profile prompt, not license terms.
+          printf 'no\n' | "$avdmanager" create avd -n HouseholdTV720 -k "$image" -d tv_720p
+          test -f "$ANDROID_AVD_HOME/HouseholdTV720.avd/config.ini"
+          grep -Fx 'image.sysdir.1=system-images/android-36/google-tv/x86_64/' "$ANDROID_AVD_HOME/HouseholdTV720.avd/config.ini"
+          # The previous run needed 7372.80 MB for userdata alone.
+          # Keep the normal AVD partition size and leave additional headroom.
+          df -h "$ANDROID_AVD_HOME" "$sdk"
+          available="$(df -PB1 "$ANDROID_AVD_HOME" | awk 'NR==2 {print $4}')"
+          [[ "$available" =~ ^[0-9]+$ ]]
+          if (( available < 9 * 1024 * 1024 * 1024 )); then
+            echo "::error::Insufficient AVD disk headroom after provisioning: $available bytes; require 9 GiB."
+            exit 1
+          fi
+          printf '%s/platform-tools\n%s/emulator\n%s/build-tools/37.0.0\n' "$sdk" "$sdk" "$sdk" >> "$GITHUB_PATH"
+
+      - name: Run existing native playback verification without Metro
+        id: playback
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p .local/tv-run
+          apk=tv-app/android/app/build/outputs/apk/release/app-release.apk
+          test "$(sha256sum "$apk" | cut -d' ' -f1)" = "$TDC_APK_SHA"
+          # Keep the source-matched harness and APK untouched. Adapt only its
+          # emulator process launch arguments for the headless hosted runner.
+          source scripts/tv-env.sh
+          check_apk "$apk" --embedded-only
+          export HOME="$local_dir/expo-home"
+          emulator -version
+          df -h "$local_dir" "$ANDROID_HOME"
+          python3 - "$apk" <<'PY'
+          import os
+          import subprocess as sp
+          import sys
+          import time
+          from pathlib import Path
+          sys.path.insert(0, "scripts")
+          import tv_device as tv
+
+          # The isolated hosted runner does not need the laptop's alternate
+          # ADB server. Use the same default server for emulator and harness.
+          if os.environ.get("RUNNER_ENVIRONMENT") != "github-hosted":
+              raise SystemExit("Cloud launch adapter requires a GitHub-hosted runner.")
+          os.environ.pop("ADB_SERVER_SOCKET", None)
+          os.environ.pop("ANDROID_ADB_SERVER_PORT", None)
+          os.environ.pop("ANDROID_SERIAL", None)
+          tv.require(not any(tv.listening(p) for p in (5037, 5041, 5580, 5581, 8081)),
+                     "Unexpected existing ADB, emulator or Metro listener.")
+          tv.require(not tv.owned("emulator"), "Unexpected existing emulator.")
+          serial = "emulator-5580"
+          adb_proc = None
+          emu_proc = None
+
+          def stop_owned(proc):
+              if proc is not None and proc.poll() is None:
+                  proc.terminate()
+                  try:
+                      proc.wait(timeout=20)
+                  except sp.TimeoutExpired:
+                      proc.kill()
+                      proc.wait(timeout=10)
+
+          try:
+              adb_proc = tv.start("adb", ["adb", "-L", "tcp:localhost:5037", "nodaemon", "server"])
+              for _ in range(20):
+                  tv.require(adb_proc.poll() is None, "ADB server exited.")
+                  if tv.listening(5037):
+                      break
+                  time.sleep(0.5)
+              else:
+                  raise SystemExit("ADB server did not start.")
+              command = ["emulator", "-avd", tv.AVD, "-port", "5580",
+                         "-memory", "1536", "-cores", "2", "-no-snapshot",
+                         "-no-boot-anim", "-accel", "on", "-gpu", "swiftshader",
+                         "-no-window", "-noaudio", "-no-metrics", "-verbose"]
+              print("Cloud emulator launch:", " ".join(command), flush=True)
+              emu_proc = tv.start("emulator", command)
+
+              # Boot-completed alone is insufficient during ADB reconnects.
+              # Wait for the correct device and package manager to remain
+              # reachable across four consecutive probes, within five minutes.
+              deadline = time.monotonic() + 300
+              consecutive = 0
+              while time.monotonic() < deadline:
+                  tv.require(emu_proc.poll() is None, "Emulator exited before readiness.")
+                  tv.require(adb_proc.poll() is None, "ADB server exited before readiness.")
+                  try:
+                      ready = (
+                          tv.device(serial, "get-state", timeout=5) == "device"
+                          and tv.device(serial, "shell", "getprop", "sys.boot_completed", timeout=5) == "1"
+                          and tv.matches(serial)
+                          and tv.device(serial, "shell", "pm", "path", "android", timeout=5).startswith("package:")
+                      )
+                      if ready:
+                          # The exact read-only query that failed in attempt 5.
+                          tv.device(serial, "shell", "pm", "list", "packages", "-f", tv.APP, timeout=5)
+                  except (sp.CalledProcessError, sp.TimeoutExpired, IndexError):
+                      ready = False
+                  consecutive = consecutive + 1 if ready else 0
+                  print(f"Boot/package-manager readiness: {consecutive}/4", flush=True)
+                  if consecutive == 4:
+                      break
+                  time.sleep(3)
+              else:
+                  raise SystemExit("TV did not reach stable ADB/package-manager readiness.")
+              # Native installation, checksum, launch and playback assertions
+              # are the original source-matched harness, not a replacement.
+              tv.launch(serial, Path(sys.argv[1]), True)
+          finally:
+              # Diagnostics before teardown; no guest content other than synthetic fixtures.
+              if emu_proc is not None and emu_proc.poll() is None:
+                  try:
+                      with (tv.STATE / "guest-logcat.log").open("w") as log:
+                          sp.run(["adb", "-s", serial, "logcat", "-d", "-t", "300"],
+                                 stdout=log, stderr=sp.STDOUT, timeout=10, check=False)
+                  except (OSError, sp.TimeoutExpired):
+                      pass
+                  try:
+                      if tv.matches(serial):
+                          tv.device(serial, "emu", "kill", timeout=10)
+                  except (sp.CalledProcessError, sp.TimeoutExpired, IndexError):
+                      pass
+                  try:
+                      emu_proc.wait(timeout=20)
+                  except sp.TimeoutExpired:
+                      pass
+              stop_owned(emu_proc)
+              stop_owned(adb_proc)
+              for marker in ("emulator", "adb"):
+                  (tv.STATE / marker).unlink(missing_ok=True)
+              print("Stopped owned cloud emulator and ADB processes.", flush=True)
+          PY
+          test "$(sha256sum "$apk" | cut -d' ' -f1)" = "$TDC_APK_SHA"
+          echo 'Verified the exact cloud-built APK.'
+
+      - name: Verify cloud emulator cleanup
+        if: always() && steps.playback.outcome != 'skipped'
+        shell: bash
+        run: |
+          set -euo pipefail
+          for port in 5037 5041 5580 5581; do
+            if [[ -n "$(ss -H -ltn "sport = :$port")" ]]; then
+              echo "::error::Unexpected listener remains on port $port"
+              exit 1
+            fi
+          done
+
+      - name: Collect startup diagnostics on failure
+        if: failure()
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/tdc-tv-diagnostics"
+          for name in emulator adb guest-logcat; do
+            log=".local/tv-run/$name.log"
+            if [[ -f "$log" ]]; then
+              tail -n 400 "$log" > "$RUNNER_TEMP/tdc-tv-diagnostics/$name.log"
+              echo "=== $name log (last 120 lines) ==="
+              tail -n 120 "$log"
+            fi
+          done
+          {
+            df -h
+            grep '^MemAvailable:' /proc/meminfo
+            ls -l /dev/kvm || true
+          } > "$RUNNER_TEMP/tdc-tv-diagnostics/host.txt"
+
+      - name: Retain failure diagnostics
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tdc-tv-diagnostics-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/tdc-tv-diagnostics/
+          retention-days: 3
+          if-no-files-found: warn
+
+      - name: Bind playback evidence to exact APK
+        if: steps.playback.outcome == 'success'
+        shell: bash
+        env:
+          SOURCE_SHA: ${{ steps.source.outputs.sha }}
+          BUILD_RUN_ID: ${{ inputs.build_run_id }}
+          BUILD_ARTIFACT: ${{ steps.source.outputs.artifact }}
+        run: |
+          jq -n --arg source "$SOURCE_SHA" --arg build_run "$BUILD_RUN_ID" \
+            --arg build_artifact "$BUILD_ARTIFACT" --arg apk_sha256 "$TDC_APK_SHA" \
+            --arg emulator_run "$GITHUB_RUN_ID" --arg emulator_attempt "$GITHUB_RUN_ATTEMPT" \
+            '{source:$source,build_run:$build_run,build_artifact:$build_artifact,apk_sha256:$apk_sha256,emulator_run:$emulator_run,emulator_attempt:$emulator_attempt,playback:"pass"}' \
+            > .local/tv-run/PLAYBACK_INFO.json
+
+      - name: Save synthetic playback evidence
+        if: steps.playback.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tdc-tv-playback-${{ inputs.build_run_id }}-${{ github.run_attempt }}
+          path: |
+            .local/tv-run/PLAYBACK_INFO.json
+            .local/tv-run/bay-*.png
+            .local/tv-run/night-*.png
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 3
+
+# Tests two synthetic scenes, D-pad focus, motion, pause and Back.
+# No claim of audible output, physical remotes, USB compatibility or tvOS.
