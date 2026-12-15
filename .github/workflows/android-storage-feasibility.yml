@@ -1,0 +1,230 @@
+name: Phase A disposable Google TV storage
+
+on:
+  workflow_dispatch:
+    inputs:
+      allowance_confirmed:
+        description: 'Owner approved this run, free minutes and storage checked, paid overages blocked'
+        type: boolean
+        required: true
+        default: false
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: tdc-storage-feasibility
+  cancel-in-progress: false
+
+jobs:
+  storage:
+    if: >-
+      github.event_name == 'workflow_dispatch' && inputs.allowance_confirmed &&
+      github.repository == 'Abhijith-Ashokan/the-daily-cartoon' &&
+      github.ref == 'refs/heads/main' && github.run_attempt == '1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CI: 'true'
+      EXPO_NO_TELEMETRY: '1'
+      PROBE: scripts/feasibility/cloud
+      BASE: 56a17daef61a42a5478d3723dd509d58f014a22a
+    steps:
+      - name: Check out the reviewed experiment
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Initialize blocked observations before setup
+        id: init
+        run: |
+          set -euo pipefail
+          echo "TDC_START=$(date +%s)" >> "$GITHUB_ENV"
+          python3 "$PROBE/host.py" init
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git merge-base --is-ancestor "$BASE" HEAD
+          git diff --exit-code "$BASE" -- tv-app scripts/qa scripts/tv_device.py scripts/verify_apk.py scripts/verify_playback.py
+
+      - name: Check origin and download only the pinned archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo="repos/$GITHUB_REPOSITORY"
+          test "$(gh api "$repo" --jq .private)" = true
+          test "$(gh api "$repo/branches/main" --jq .commit.sha)" = "$GITHUB_SHA"
+          gh api "$repo/actions/runs/49401072480" |
+            jq -e --arg repo "$GITHUB_REPOSITORY" --arg sha "$BASE" '
+              .repository.full_name == $repo and .head_repository.full_name == $repo and
+              .path == ".github/workflows/android-build.yml" and .event == "workflow_dispatch" and
+              .head_branch == "main" and .head_sha == $sha and .run_attempt == 1 and
+              .status == "completed" and .conclusion == "success"' >/dev/null
+          archive="$repo/actions/artifacts/16814032716"
+          gh api "$archive" | jq -e --arg sha "$BASE" '
+            .expired == false and .workflow_run.id == 49401072480 and .workflow_run.head_sha == $sha and
+            .name == ("tdc-android-x86_64-" + $sha + "-1") and
+            .digest == "sha256:e9747ab0cd036a10ea870adca17fecd926d783f32d0455ee6f4e4a9945bf5f96"' >/dev/null
+          gh api "$archive/zip" > "$RUNNER_TEMP/base.zip"
+          echo "e9747ab0cd036a10ea870adca17fecd926d783f32d0455ee6f4e4a9945bf5f96  $RUNNER_TEMP/base.zip" | sha256sum -c -
+
+      - name: Require hardware acceleration on disposable runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$GITHUB_ACTIONS" = true
+          test "$(realpath "${ANDROID_HOME:?}")" = /usr/local/lib/android/sdk
+          # GitHub's documented KVM setup, applied only to the disposable runner.
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          sudo udevadm settle --timeout=10
+          ls -l /dev/kvm || true
+          if [[ ! -c /dev/kvm || ! -r /dev/kvm || ! -w /dev/kvm ]]; then
+            echo '::error::KVM device missing or inaccessible on the hosted runner.'
+            exit 1
+          fi
+          echo 'KVM device permissions passed.'
+          grep '^MemAvailable:' /proc/meminfo
+          if ! awk '/^MemAvailable:/ {exit !($2 >= 3145728)}' /proc/meminfo; then
+            echo '::error::Less than 3 GiB host memory available.'
+            exit 1
+          fi
+          test -x "${JAVA_HOME_17_X64:?Java 17 is required}/bin/java" || { echo '::error::Java 17 executable unavailable.'; exit 1; }
+          "$JAVA_HOME_17_X64/bin/java" -version
+          printf 'JAVA_HOME=%s\n' "$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+          printf '%s/bin\n' "$JAVA_HOME_17_X64" >> "$GITHUB_PATH"
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+          ffmpeg -version
+          ffprobe -version
+          # Verified Ubuntu Noble amd64 package, unpacked without system installation.
+          cd "$RUNNER_TEMP"
+          curl -q -fsSL --max-time 30 -o mtools.deb https://archive.ubuntu.com/ubuntu/pool/main/m/mtools/mtools_4.0.43-1build1_amd64.deb
+          echo 'deb50411c17b001c2400dd8a0146f39d12070a2fe5e92d734b1c6d0e73119262  mtools.deb' | sha256sum -c -
+          dpkg-deb --extract mtools.deb tools
+          tools/usr/bin/mcopy -V
+          echo "$RUNNER_TEMP/tools/usr/bin" >> "$GITHUB_PATH"
+
+      - name: Reclaim disk space on disposable hosted runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Never run these removals on a self-hosted runner or owner's laptop.
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "${GITHUB_ACTIONS:-}" = true
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          test "$(realpath "$sdk")" = /usr/local/lib/android/sdk
+          df -h "$GITHUB_WORKSPACE" "$sdk"
+          # The playback-only job needs no NDK, .NET or Haskell toolchains.
+          # Retain Java, build-tools, platform-tools, emulator and TV images.
+          for directory in "$sdk/ndk" /usr/share/dotnet /usr/local/.ghcup /opt/ghc; do
+            if [[ -d "$directory" && ! -L "$directory" ]]; then
+              echo "Removing unused preinstalled toolchain: $directory"
+              sudo du -sh "$directory"
+              sudo rm -rf -- "$directory"
+            fi
+          done
+          df -h "$GITHUB_WORKSPACE" "$sdk"
+
+      - name: Provision Google TV emulator and exact TV image
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          test -n "$sdk" && test -d "$sdk"
+          export ANDROID_HOME="$sdk" ANDROID_SDK_ROOT="$sdk"
+          export ANDROID_USER_HOME="$PWD/.local/android-user" ANDROID_AVD_HOME="$PWD/.local/avd"
+          mkdir -p "$ANDROID_USER_HOME" "$ANDROID_AVD_HOME" "$PWD/.local/expo-home"
+          printf 'ANDROID_HOME=%s\nANDROID_SDK_ROOT=%s\nANDROID_USER_HOME=%s\nANDROID_AVD_HOME=%s\n' \
+            "$sdk" "$sdk" "$ANDROID_USER_HOME" "$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
+          manager="$(command -v sdkmanager || true)"
+          if [[ -z "$manager" ]]; then
+            manager="$(find "$sdk/cmdline-tools" -path '*/bin/sdkmanager' -type f | sort | tail -n 1)"
+          fi
+          test -x "$manager"
+          avdmanager="$(dirname "$manager")/avdmanager"
+          test -x "$avdmanager"
+          image='system-images;android-36;google-tv;x86_64'
+          packages=('platform-tools' 'emulator' 'build-tools;37.0.0' 'platforms;android-37.0' "$image")
+          missing=()
+          for package in "${packages[@]}"; do
+            directory="${package//;/\/}"
+            [[ -f "$sdk/$directory/package.xml" ]] || missing+=("$package")
+          done
+          if (( ${#missing[@]} )); then
+            # Existing hosted image license state only; no automatic license acceptance.
+            "$manager" --sdk_root="$sdk" --install "${missing[@]}" </dev/null
+          fi
+          for package in "${packages[@]}"; do
+            directory="${package//;/\/}"
+            test -f "$sdk/$directory/package.xml"
+          done
+          "$sdk/emulator/emulator" -accel-check
+          "$avdmanager" list device > "$RUNNER_TEMP/tdc-avd-devices.txt"
+          grep -F 'tv_720p' "$RUNNER_TEMP/tdc-avd-devices.txt"
+          # The answer is for the custom hardware profile prompt, not license terms.
+          printf 'no\n' | "$avdmanager" create avd -n HouseholdTV720 -k "$image" -d tv_720p
+          test -f "$ANDROID_AVD_HOME/HouseholdTV720.avd/config.ini"
+          grep -Fx 'image.sysdir.1=system-images/android-36/google-tv/x86_64/' "$ANDROID_AVD_HOME/HouseholdTV720.avd/config.ini"
+          # The previous run needed 7372.80 MB for userdata alone.
+          # Keep the normal AVD partition size and leave additional headroom.
+          df -h "$ANDROID_AVD_HOME" "$sdk"
+          available="$(df -PB1 "$ANDROID_AVD_HOME" | awk 'NR==2 {print $4}')"
+          [[ "$available" =~ ^[0-9]+$ ]]
+          if (( available < 9 * 1024 * 1024 * 1024 )); then
+            echo "::error::Insufficient AVD disk headroom after provisioning: $available bytes; require 9 GiB."
+            exit 1
+          fi
+          printf '%s/platform-tools\n%s/emulator\n%s/build-tools/37.0.0\n' "$sdk" "$sdk" "$sdk" >> "$GITHUB_PATH"
+
+      - name: Set up pinned pnpm and Node
+        uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3
+        with:
+          working-directory: tv-app
+          version: '11.25.0'
+          runtime: node
+          node-version-file: .node-version
+          install: false
+          cache: false
+
+      - name: Prepare disposable test copies and FAT32 media
+        id: prepare
+        run: |
+          set -euo pipefail
+          test "$(pnpm --version)" = 11.25.0
+          # Fail before guest launch if the evidence controls regress.
+          python3 "$PROBE/test_cloud.py"
+          (cd tv-app && pnpm install --frozen-lockfile --ignore-scripts)
+          python3 scripts/generate_media.py
+          bash "$PROBE/prepare.sh" "$RUNNER_TEMP/base.zip"
+          git diff --exit-code
+
+      - name: Probe shared access and app-specific storage under logical unmount
+        env:
+          WORK: ${{ steps.prepare.outputs.work }}
+        run: python3 "$PROBE/host.py" run
+
+      - name: Independently verify shutdown and finalize bounded evidence
+        if: always() && steps.init.outcome != 'skipped'
+        id: audit
+        run: python3 "$PROBE/host.py" audit
+
+      - name: Upload storage observations only
+        if: always() && steps.audit.outputs.ready == 'yes'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tdc-storage-only-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/tdc-storage-report/observations.json
+          retention-days: 3
+          if-no-files-found: error
+
+      - name: Require complete evidence after upload
+        if: always() && steps.audit.outputs.ready == 'yes'
+        env:
+          RESULT: ${{ steps.audit.outputs.result }}
+        run: test "$RESULT" = PASS
