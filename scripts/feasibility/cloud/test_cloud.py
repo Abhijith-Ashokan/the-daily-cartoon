@@ -8,8 +8,9 @@ from unittest.mock import patch, Mock, call
 from xml.etree import ElementTree
 
 import host
+import descendants
 import device
-from inputs import PACKAGES, extract
+from inputs import PACKAGES, VIDEO_PERMISSIONS, extract
 from report import CASES, Report, aggregate, blank
 
 SRC = Path(__file__).parent
@@ -55,7 +56,14 @@ class Offline(unittest.TestCase):
         self.assertFalse(any(n.tag.startswith("uses-permission") for n in manifest.iter()))
         self.assertEqual(manifest.find("application").get("{http://schemas.android.com/apk/res/android}allowBackup"),
                          "false")
-        self.assertEqual(len(set(PACKAGES.values())), 3)
+        self.assertEqual(len(set(PACKAGES.values())), 4)
+        video = ElementTree.parse(SRC / "VideoManifest.xml")
+        self.assertEqual(video.getroot().get("package"), PACKAGES["video"])
+        permissions = {n.get("{http://schemas.android.com/apk/res/android}name")
+                       for n in video.findall("uses-permission")}
+        self.assertEqual(permissions, VIDEO_PERMISSIONS)
+        self.assertEqual(permissions, {"android.permission.READ_MEDIA_VIDEO",
+                                       "android.permission.READ_MEDIA_VISUAL_USER_SELECTED"})
 
     def test_reject_wrong_input_before_extraction(self):
         fake = self.work / "bad.zip"
@@ -358,7 +366,9 @@ class Offline(unittest.TestCase):
         run.picker = Mock(return_value="cancelled")
         run.interrupts = Mock()
         run.playback = Mock()
-        values = {"scan": "denied", "create": "created", "control": "denied", "offer": "unsupported",
+        run.video = Mock(return_value=False)
+        run.settle = Mock()
+        values = {"scan": "denied", "create": "created", "snapshot": "recorded", "control": "denied", "offer": "unsupported",
                   "return_refs": "denied", "marker": "marked"}
         run.call = Mock(side_effect=lambda action, *args: values[action])
         with patch.object(device, "wait_card"), patch.object(device.time, "sleep"), \
@@ -430,11 +440,13 @@ class Offline(unittest.TestCase):
         token = "3" * 16
         original = "a" * 64
         self.report.note("uri_sha256_item_offer", original)
-        base = dict(reference="content", grant_count="1", grant_match="true", grant_read="true",
+        base = dict(reference="content", grant_time="same", grant_count="1", grant_match="true", grant_read="true",
                     grant_write="false", volume="mounted", volume_match="true", registered="true",
                     row="visible", read="exact")
         cases = [
             (dict(grant_match="false", grant_count="0"), "no_matching_grant"),
+            (dict(grant_time="changed"), "grant_time_changed"),
+            (dict(grant_time="unknown"), "grant_time_unknown"),
             (dict(grant_match="query_error"), "grant_query_error"),
             (dict(grant_read="false"), "no_read_grant"),
             (dict(reference="missing_or_invalid"), "missing_reference"),
@@ -471,6 +483,7 @@ class Offline(unittest.TestCase):
             if action == "revoked":
                 return "denied"
             self.report.note("uri_sha256_" + label, "a" * 64)
+            self.report.note("grant_time_" + label, "same")
             for field, value in (("volume", "mounted"), ("read", "exact"), ("grant_read", "true"),
                                  ("grant_match", "true" if label == "item_restart" else "false")):
                 self.report.note(field + "_" + label, value)
@@ -510,7 +523,9 @@ class Offline(unittest.TestCase):
         run.picker = Mock(return_value="cancelled")
         run.grants = Mock()
         run.revoke = Mock()
-        values = {"scan": "denied", "create": "created", "control": "denied", "offer": "persisted",
+        run.video = Mock(return_value=False)
+        run.settle = Mock()
+        values = {"scan": "denied", "create": "created", "snapshot": "recorded", "control": "denied", "offer": "persisted",
                   "init": "initialized", "return_refs": "denied", "marker": "marked"}
 
         def reply(action, *args):
@@ -547,6 +562,166 @@ class Offline(unittest.TestCase):
                 run.resume_safe()
         run.verify_install.assert_called_once()
         run.stop.assert_not_called()
+
+    def test_settle_measures_after_take_and_never_reoffers(self):
+        run = self.run_guest
+        run.observe = Mock(return_value=True)
+        with patch.object(device.time, "monotonic", side_effect=[102, 121]), \
+                patch.object(device.time, "sleep") as pause:
+            run.settle(100)
+        pause.assert_called_once_with(18)
+        run.observe.assert_called_once_with("item_settled", "check_item", "persisted", "reader")
+        self.assertEqual(self.report.data["evidence"]["take_to_check_ms"], 21000)
+        with patch.object(device.time, "monotonic", return_value=101), patch.object(device.time, "sleep"), \
+                self.assertRaises(ValueError):
+            run.settle(100)
+
+    def test_exp2_missing_grant_with_stable_card_and_security_denial(self):
+        evidence = {"uri_sha256_item_offer": "a" * 64, "uri_sha256_item_reboot": "a" * 64,
+                    "volume_item_reboot": "mounted", "registered_item_reboot": "true",
+                    "grant_match_item_reboot": "false", "grant_count_item_reboot": 0,
+                    "read_item_reboot": "security", "row_item_reboot": "empty",
+                    "read_owner_reboot": "exact", "inventory_owner_reboot": "same_row"}
+        self.assertEqual(device.permission_issue(evidence, "item_reboot"), "no_matching_grant")
+
+    def test_video_dialog_requires_known_controller_target_and_focused_allow(self):
+        controller = "com.android.permissioncontroller"
+        xml = f"""<hierarchy><node package="{controller}" text="Allow TDC synthetic video access?"/>
+              <node package="{controller}" resource-id="{controller}:id/permission_allow_button"
+              text="Allow" focused="true" enabled="true"/></hierarchy>"""
+        self.assertTrue(device.video_allow_focused(ElementTree.fromstring(xml), controller))
+        for before, after in (("TDC synthetic video", "unrelated"), ("Allow", "Deny"),
+                              ("true", "false"), ("allow_button", "deny_button"), (controller, "unknown")):
+            root = ElementTree.fromstring(xml.replace(before, after))
+            self.assertFalse(device.video_allow_focused(root, controller))
+        self.assertFalse(device.video_allow_focused(None, controller))
+
+    def test_video_permission_partial_missing_callback_and_json_cannot_pass(self):
+        control = {"access_video_consent": "full", "callback_video_consent": "granted",
+                   "input_video_consent": "DPAD_CENTER", "uri_sha256_video_consent": "a" * 64,
+                   "json_read_video_consent": "security"}
+        for update, result, status in (
+                ({}, "video_exact", "PASS"), ({"access": "partial"}, "video_exact", "BLOCKED"),
+                ({"input": "none"}, "video_exact", "FAIL"), ({"callback": "denied"}, "video_exact", "FAIL"),
+                ({"json_read": "exact"}, "video_exact", "FAIL"),
+                ({"json_read": "not_found"}, "video_exact", "BLOCKED"),
+                ({}, "not_visible", "BLOCKED"), ({"access": "none"}, "denied", "BLOCKED"),
+                ({"access": "none"}, "video_exact", "FAIL"), ({"uri_sha256": None}, "video_exact", "FAIL")):
+            sample = dict(control)
+            sample.update({k + "_video_consent": v for k, v in update.items()})
+            self.assertEqual(device.video_verdict(sample, "video_consent", result)[0], status)
+        self.assertEqual(device.video_verdict({}, "video_consent", "no_safe_selection")[0], "BLOCKED")
+        self.assertEqual(device.video_verdict({}, "video_reboot", "denied")[0], "FAIL")
+        self.assertEqual(device.video_verdict({"access_video_baseline": "none"},
+                                              "video_baseline", "video_exact")[0], "FAIL")
+
+    def test_video_route_cannot_substitute_for_scoped_picker_or_playback(self):
+        self.report.check("video_consent", "PASS", "synthetic")
+        self.assertEqual(self.report.data["investigations"]["external"], "BLOCKED")
+        self.report.check("video_remount", "FAIL", "lost")
+        self.assertEqual(self.report.data["investigations"]["external"], "FAIL")
+
+    def test_rebuilt_snapshot_requires_authorization_private_reset_and_matching_digest(self):
+        run = self.run_guest
+        self.report.check("snapshot_write", "PASS", "recorded")
+        self.report.note("record_digest_snapshot_write", "a" * 64)
+        self.report.note("record_digest_restore_tree", "a" * 64)
+        with self.assertRaises(ValueError):
+            run.check_snapshot()
+        self.report.check("private_reset", "PASS", "fresh")
+        with self.assertRaises(ValueError):
+            run.check_snapshot()
+        self.report.check("owned_reauthorized", "PASS", "restored")
+        run.check_snapshot()
+        self.assertEqual(self.report.data["checks"]["snapshot_rebuilt"][0], "PASS")
+        self.report.note("record_digest_restore_tree", "b" * 64)
+        run.check_snapshot()
+        self.assertEqual(self.report.data["checks"]["snapshot_rebuilt"][0], "FAIL")
+
+    def test_snapshot_image_alone_never_proves_reinstall_access(self):
+        night = b"night"
+        meta = ('{"id":"owned","sha256":"' + device.sha256(night).hexdigest() + '"}').encode()
+        (self.work / "night.mp4").write_bytes(night)
+        (self.work / "bay.mp4").write_bytes(b"bay")
+        self.report.check("private_reset", "PASS", "fresh")
+        self.report.check("snapshot_write", "PASS", "recorded")
+        self.report.note("record_digest_snapshot_write", device.sha256(b"record").hexdigest())
+        for witness, data, status in [(b"", b"record", "BLOCKED"), (meta, b"record", "PASS"), (meta, b"bad", "FAIL")]:
+            with patch.object(device.sp, "check_output", side_effect=[witness, data, b"bay", b"{}", night, meta]):
+                device.readback(self.report, self.work)
+            self.assertEqual(self.report.data["checks"]["snapshot_survived"][0], status)
+            self.assertEqual(self.report.data["checks"]["snapshot_rebuilt"][0], "BLOCKED")
+
+    def test_pidfd_refuses_unknown_executable_foreign_path_and_pid_reuse(self):
+        sdk = self.work / "emulator"
+        child = descendants.Child(82, 123, sdk / "emulator-crash-service")
+        sig = descendants.signal.SIGTERM
+        with patch.object(descendants.os, "pidfd_open", return_value=42, create=True) as opened, \
+                patch.object(descendants.os, "close") as closed, \
+                patch.object(descendants.signal, "pidfd_send_signal", create=True) as send, \
+                patch.object(descendants, "identify", side_effect=[
+                    None, descendants.Child(82, 124, child.executable), child]):
+            self.assertFalse(descendants.send(child, self.work / "other", sig))
+            self.assertFalse(descendants.send(descendants.Child(82, 123, sdk / "unknown"), sdk, sig))
+            opened.assert_not_called()
+            self.assertFalse(descendants.send(child, sdk, sig))
+            self.assertFalse(descendants.send(child, sdk, sig))
+            send.assert_not_called()
+            self.assertTrue(descendants.send(child, sdk, sig))
+            send.assert_called_once_with(42, sig)
+            self.assertEqual(closed.call_count, 3)
+
+    @patch.object(descendants, "require_adoption")
+    def test_descendant_drain_requires_reap_and_bounded_exit(self, adoption):
+        sdk = self.work / "emulator"
+        sdk.mkdir()
+        child = descendants.Child(82, 123, sdk / "emulator-crash-service")
+        with patch.dict(descendants.os.environ, ANDROID_HOME=str(self.work)), \
+                patch.object(descendants.time, "sleep") as pause, \
+                patch.object(descendants, "children", return_value=[child]), \
+                patch.object(descendants, "send", return_value=True) as send, \
+                patch.object(descendants.os, "waitpid", side_effect=[(0, 0)] * 13 + [(82, 0), ChildProcessError()]):
+            self.assertTrue(descendants.drain(self.report))
+            send.assert_called_once_with(child, sdk, descendants.signal.SIGTERM)
+            self.assertEqual(self.report.data["evidence"]["descendants_reaped"], 1)
+        with patch.dict(descendants.os.environ, ANDROID_HOME=str(self.work)), \
+                patch.object(descendants.time, "sleep") as pause, \
+                patch.object(descendants, "children", return_value=[child]), \
+                patch.object(descendants, "send", return_value=False) as send, \
+                patch.object(descendants.os, "waitpid", return_value=(0, 0)):
+            self.assertFalse(descendants.drain(self.report))
+            self.assertEqual(pause.call_count, 44)
+            self.assertEqual(send.call_count, 2)
+            self.assertNotIn(str(sdk), self.report.path.read_text())
+
+    def test_guest_log_counter_preserves_primary_error(self):
+        self.report.note("guest_error", "TimeoutError")
+        adb, emulator = Mock(), Mock()
+        adb.poll.side_effect = emulator.poll.side_effect = [None, 0, 0]
+        with patch.object(host.tv, "STATE", self.work), patch.object(host.tv, "matches", return_value=True), \
+                patch.object(host.tv, "device"), patch.object(host.sp, "check_output", return_value=b"error"), \
+                patch.object(host, "clean", return_value=True):
+            host.teardown([adb, emulator], self.report)
+        self.assertEqual(self.report.data["evidence"]["guest_error"], "TimeoutError")
+        self.assertEqual(self.report.data["evidence"]["guest_log_error"], 1)
+
+    def test_video_early_result_prevents_select(self):
+        run = self.run_guest
+        run.start = Mock(return_value="nonce")
+        run.response = Mock(side_effect=[None, "cancelled"])
+        with patch.object(device, "focus", return_value=device.CONTROLLERS[0]), \
+                patch.object(device.time, "sleep"), patch.object(device, "hierarchy"), \
+                patch.object(device, "video_dialog", return_value=True), patch.object(device, "key") as press:
+            self.assertEqual(run.request_video(), "cancelled")
+            press.assert_not_called()
+
+    def test_descendant_drain_and_full_global_gate_are_both_required(self):
+        self.report.note("subreaper", True)
+        for drained, clean in ((False, True), (True, False)):
+            with patch.object(host, "clean", side_effect=[False, clean]) as verify, \
+                    patch.object(descendants, "drain", return_value=drained), self.assertRaises(ValueError):
+                host.teardown([], self.report)
+            verify.assert_called_with(self.report, "shutdown", keys=True)
 
     def test_cleanup_collects_all_causes_without_raw_process_data(self):
         with patch.object(host.tv, "listening", side_effect=lambda p: p in (5037, 8081)), \

@@ -11,7 +11,9 @@ BASE = "56a17daef61a42a5478d3723dd509d58f014a22a"
 ARCHIVE = "e9747ab0cd036a10ea870adca17fecd926d783f32d0455ee6f4e4a9945bf5f96"
 APK = "c2d1a9442ed1e884cf3393e260a942b07f12ae9120a8e57021e0be50e0ee94a4"
 PACKAGES = {"owner": "local.tdc.storage.owner", "reader": "local.tdc.storage.reader",
-            "player": "local.household.tvprobe"}
+            "video": "local.tdc.storage.video", "player": "local.household.tvprobe"}
+VIDEO_PERMISSIONS = {"android.permission.READ_MEDIA_VIDEO",
+                     "android.permission.READ_MEDIA_VISUAL_USER_SELECTED"}
 
 
 def require(ok, message):
@@ -50,10 +52,14 @@ def identities(work):
         certificates.add(matches[0])
         manifest = sp.check_output(["aapt2", "dump", "badging", path], text=True)
         require(f"package: name='{package}'" in manifest, "package mismatch")
-        if key != "player":
+        if key == "video":
+            lines = [line for line in manifest.splitlines() if line.startswith("uses-permission")]
+            require(len(lines) == 2 and {line.split("'")[1] for line in lines} == VIDEO_PERMISSIONS,
+                    "unexpected video permission")
+        elif key != "player":
             require("uses-permission" not in manifest, "unexpected helper permission")
         hashes[key] = digest(path)
-    require(len(certificates) == 1 and len(set(hashes.values())) == 3, "identity mismatch")
+    require(len(certificates) == 1 and len(set(hashes.values())) == len(PACKAGES), "identity mismatch")
     require(digest(work / "base.apk") == APK, "base changed")
     return dict(base=BASE, archive=ARCHIVE, apk=APK, packages=PACKAGES,
                 hashes=hashes, signer=certificates.pop(), clips={k: digest(work / (k + ".mp4"))

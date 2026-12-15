@@ -7,13 +7,15 @@ STAGES = ("media", "metadata", "finalize")
 CASES = {
     "external": ("preconsent", "seed_consent", "direct_playback", "revoked_playback", "seed_survived"),
     "reinstall": ("owned_pair", "ungranted_control", "reader_identity", "owner_identity",
-                  "private_reset", "old_refs", "owned_survived", "owned_reauthorized"),
+                  "private_reset", "old_refs", "owned_survived", "owned_reauthorized",
+                  "snapshot_write", "snapshot_rebuilt", "snapshot_survived"),
     "interruptions": tuple("eject_" + s for s in STAGES),
     "staging": tuple("replay_" + s for s in STAGES),
     "permissions": ("tree_cancel", "tree_select", "tree_restart", "tree_reboot",
                     "tree_remount", "tree_revocation"),
 }
-ADDITIONAL = ("open", "pick", "get", "item_offer", "item_restart", "item_reboot",
+VIDEO = ("video_baseline", "video_consent", "video_restart", "video_reboot", "video_remount")
+ADDITIONAL = ("open", "pick", "get", "item_offer", "item_restart", "item_settled", "item_reboot",
               "item_remount", "item_revoke", "external_restart", "external_reboot",
               "external_remount", "reader_grant_reset", "cleanup", "execution")
 VERDICTS = ("PASS", "FAIL", "BLOCKED")
@@ -21,7 +23,7 @@ VERDICTS = ("PASS", "FAIL", "BLOCKED")
 
 def blank():
     return {"checks": {key: ["BLOCKED", "no_observation"]
-                       for key in [k for keys in CASES.values() for k in keys] + list(ADDITIONAL)},
+                       for key in [k for keys in CASES.values() for k in keys] + list(ADDITIONAL + VIDEO)},
             "evidence": {}}
 
 
@@ -31,7 +33,7 @@ def aggregate(checks):
         statuses = [checks.get(k, ["BLOCKED"])[0] for k in keys]
         result[case] = ("FAIL" if "FAIL" in statuses else
                         "PASS" if all(s == "PASS" for s in statuses) else "BLOCKED")
-    for group, optional in (("external", ("open", "pick", "get")),
+    for group, optional in (("external", ("open", "pick", "get") + VIDEO),
                             ("permissions", ADDITIONAL[3:-2])):
         if any(checks.get(k, ["BLOCKED"])[0] == "FAIL" for k in optional):
             result[group] = "FAIL"
