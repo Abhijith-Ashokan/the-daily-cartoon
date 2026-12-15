@@ -16,9 +16,12 @@ import java.security.MessageDigest;
 import java.util.*;
 import static local.tdc.storage.Transaction.require;
 
-/** Isolated synthetic AVD only. Two packages, no network or storage permissions. */
+/** Isolated synthetic AVD only. Only the separate video probe requests media access. */
 public final class Probe extends Activity {
     static final String OWNER = "local.tdc.storage.owner", READER = "local.tdc.storage.reader";
+    static final String VIDEO = "local.tdc.storage.video";
+    static final String FULL = android.Manifest.permission.READ_MEDIA_VIDEO;
+    static final String SELECTED = android.Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED;
     static final String PLAYER = "local.household.tvprobe";
     static final int READ = Intent.FLAG_GRANT_READ_URI_PERMISSION;
     static final int WRITE = Intent.FLAG_GRANT_WRITE_URI_PERMISSION;
@@ -62,10 +65,14 @@ public final class Probe extends Activity {
     private void phase(String step) { note("phase", step); }
 
     private void identify(Uri uri) throws Exception {
-        byte[] digest = MessageDigest.getInstance("SHA-256").digest(uri.toString().getBytes("UTF-8"));
+        Log.i("TDCStorage", nonce + " uri " + digest(uri.toString().getBytes("UTF-8")));
+    }
+
+    private String digest(byte[] data) throws Exception {
+        byte[] digest = MessageDigest.getInstance("SHA-256").digest(data);
         StringBuilder hex = new StringBuilder();
         for (byte b : digest) hex.append(String.format(Locale.ROOT, "%02x", b & 255));
-        Log.i("TDCStorage", nonce + " uri " + hex);
+        return hex.toString();
     }
 
     private void detached() throws Exception {
@@ -105,6 +112,19 @@ public final class Probe extends Activity {
         prefs = getSharedPreferences("probe", MODE_PRIVATE);
         resolver = getContentResolver();
         try {
+            if (VIDEO.equals(getPackageName())) {
+                require(OWNER.equals(getCallingPackage()) && getPackageManager().checkSignatures(OWNER, VIDEO)
+                        == android.content.pm.PackageManager.SIGNATURE_MATCH);
+                init();
+                if (command.equals("video_request")) {
+                    require(accessMode().equals("none"));
+                    requestPermissions(new String[]{FULL, SELECTED}, 9);
+                } else {
+                    require(command.equals("video_check"));
+                    inspectVideo();
+                }
+                return;
+            }
             if (command.equals("detached")) {
                 detached();
                 return;
@@ -162,6 +182,14 @@ public final class Probe extends Activity {
         }
         switch (command) {
             case "scan": scan(); break;
+            case "snapshot": {
+                byte[] record = Snapshot.encode(UUID.randomUUID(), asset("night"));
+                put(MediaStore.Downloads.getContentUri(disk.getMediaStoreVolumeName()),
+                    "snapshot", "Snapshot.json", "application/json", record);
+                note("record_digest", digest(record));
+                result("recorded");
+                break;
+            }
             case "marker":
                 put(MediaStore.Downloads.getContentUri(disk.getMediaStoreVolumeName()),
                     "marker", "Guest.json", "application/json", ownedMeta());
@@ -174,6 +202,13 @@ public final class Probe extends Activity {
                     put(collection, "sidecar", "Owned.json", "application/json", ownedMeta());
                     result("created");
                 } catch (SecurityException | IllegalArgumentException e) { result("unsupported"); }
+                break;
+            }
+            case "video_request": case "video_check": {
+                require(OWNER.equals(getPackageName()));
+                // Text only. No data, ClipData, URI grants or owner video reference.
+                startActivityForResult(new Intent(command).setClassName(VIDEO, Probe.class.getName())
+                    .putExtra("token", nonce).putExtra("sidecar", stored("sidecar").toString()), 8);
                 break;
             }
             case "control": case "offer": case "return_refs": {
@@ -196,10 +231,17 @@ public final class Probe extends Activity {
                 save("sidecar", sidecar);
                 identify(movie);
                 if (command.equals("accept")) {
-                    require(movie.equals(getIntent().getData()));
+                    require(movie.equals(getIntent().getData())
+                        && (getIntent().getFlags() & (READ | WRITE | PERSIST)) == (READ | PERSIST));
                     if (!accessible(movie, asset("night"))) { result("denied"); break; }
                     require(!accessible(sidecar, ownedMeta()));
-                    result(take(movie, READ) ? "persisted" : "temporary");
+                    boolean taken = take(movie, READ);
+                    if (taken) {
+                        for (UriPermission p : resolver.getPersistedUriPermissions())
+                            if (movie.equals(p.getUri()) && p.isReadPermission())
+                                require(prefs.edit().putLong("taken", p.getPersistedTime()).commit());
+                    }
+                    result(taken ? "persisted" : "temporary");
                 } else {
                     boolean video = accessible(movie, asset("night"));
                     boolean json = accessible(sidecar, ownedMeta());
@@ -320,6 +362,11 @@ public final class Probe extends Activity {
             for (UriPermission grant : grants) {
                 if (!grant.getUri().equals(saved)) continue;
                 match = true;
+                if (command.equals("check_item")) {
+                    long taken = prefs.getLong("taken", -1);
+                    note("grant_time", taken < 0 ? "unknown" :
+                        grant.getPersistedTime() == taken ? "same" : "changed");
+                }
                 read = grant.isReadPermission();
                 write = grant.isWritePermission();
             }
@@ -366,6 +413,50 @@ public final class Probe extends Activity {
             note("scratch", "exact");
         }
         result(tree ? "writable" : owner ? "owner_exact" : "persisted");
+    }
+
+    private String accessMode() {
+        if (checkSelfPermission(FULL) == android.content.pm.PackageManager.PERMISSION_GRANTED) return "full";
+        if (checkSelfPermission(SELECTED) == android.content.pm.PackageManager.PERMISSION_GRANTED) return "partial";
+        return "none";
+    }
+
+    @Override public void onRequestPermissionsResult(int request, String[] names, int[] decisions) {
+        super.onRequestPermissionsResult(request, names, decisions);
+        try {
+            require(request == 9 && VIDEO.equals(getPackageName()) && command.equals("video_request"));
+            if (decisions.length == 0) { result("cancelled"); return; }
+            require(Arrays.equals(names, new String[]{FULL, SELECTED}) && decisions.length == 2);
+            note("callback", decisions[0] == android.content.pm.PackageManager.PERMISSION_GRANTED
+                ? "granted" : "denied");
+            inspectVideo();
+        } catch (Exception e) { result("error_" + e.getClass().getSimpleName()); }
+    }
+
+    private void inspectVideo() throws Exception {
+        require(getIntent().getData() == null && getIntent().getClipData() == null
+                && (getIntent().getFlags() & (READ | WRITE | PERSIST)) == 0
+                && resolver.getPersistedUriPermissions().isEmpty());
+        String mode = accessMode();
+        note("access", mode);
+        String volume = disk.getMediaStoreVolumeName();
+        require(MediaStore.getExternalVolumeNames(this).contains(volume));
+        Uri sidecar = Uri.parse(getIntent().getStringExtra("sidecar"));
+        require(sidecar.equals(ContentUris.withAppendedId(MediaStore.Downloads.getContentUri(volume),
+                ContentUris.parseId(sidecar))));
+        note("json_read", readState(sidecar, ownedMeta()));
+        Uri collection = MediaStore.Video.Media.getContentUri(volume);
+        try (Cursor rows = resolver.query(collection, new String[]{"_id"},
+                "_display_name=? AND relative_path=?", new String[]{"Seed.mp4", "Movies/Incoming/"}, null)) {
+            if (rows == null) { result("null_cursor"); return; }
+            if (!rows.moveToFirst()) { result("not_visible"); return; }
+            require(rows.getCount() == 1);
+            Uri target = ContentUris.withAppendedId(collection, rows.getLong(0));
+            identify(target);
+            inspect(target); // Exact bytes, seekable file descriptor, expected audio and video tracks.
+            result("video_exact");
+        } catch (SecurityException e) { result("denied"); }
+        catch (FileNotFoundException e) { result("unavailable"); }
     }
 
     private void scan() throws Exception {
@@ -468,6 +559,15 @@ public final class Probe extends Activity {
                 verify(meta, ownedMeta());
                 save("recoveredVideo", video);
                 save("recoveredMetadata", meta);
+                try {
+                    byte[] record = bytes(resolver.openInputStream(child(u, "Snapshot.json")));
+                    byte[] actual = bytes(resolver.openInputStream(video));
+                    require(Arrays.equals(actual, asset("night")));
+                    UUID restored = Snapshot.recover(record, actual);
+                    require(prefs.edit().putString("restoredId", restored.toString()).commit());
+                    require(restored.toString().equals(prefs.getString("restoredId", "")));
+                    note("record_digest", digest(record));
+                } catch (Exception e) { note("exception", e.getClass().getSimpleName()); }
                 result("restored");
                 return;
             }
@@ -511,6 +611,7 @@ public final class Probe extends Activity {
 
     @Override protected void onActivityResult(int request, int code, Intent data) {
         super.onActivityResult(request, code, data);
+        if (request == 8) { finish(); return; }
         Log.i("TDCStorage", nonce + " flags " + (data == null ? 0 : data.getFlags() & (READ | WRITE | PERSIST)));
         if (code != RESULT_OK || data == null || data.getData() == null) { result("cancelled"); return; }
         try { selected(data.getData(), data.getFlags()); }

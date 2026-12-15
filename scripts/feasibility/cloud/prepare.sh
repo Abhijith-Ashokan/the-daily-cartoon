@@ -14,13 +14,17 @@ export HOME="$out/home" CI=1 NODE_ENV=production EXPO_OFFLINE=1 EXPO_NO_TELEMETR
 mkdir "$HOME" "$out/classes" "$out/assets" "$out/test"
 export JAVA_TOOL_OPTIONS="-Duser.home=$HOME -XX:ActiveProcessorCount=2 -Xmx512m"
 sdk="$ANDROID_HOME/platforms/android-37.0/android.jar"
-javac --release 11 -d "$out/test" "$src"/Transaction{,Test}.java
+javac --release 11 -d "$out/test" "$src"/{Transaction,TransactionTest,Snapshot}.java
 java -cp "$out/test" local.tdc.storage.TransactionTest "$out"
-javac --release 11 -classpath "$sdk" -d "$out/classes" "$src"/{Transaction,Probe}.java
+javac --release 11 -classpath "$sdk" -d "$out/classes" "$src"/{Transaction,Snapshot,Probe}.java
 d8 --lib "$sdk" --min-api 36 --output "$out" "$out"/classes/local/tdc/storage/*.class
 cp "$out"/{bay,night}.mp4 "$out/assets/"
-for name in owner reader; do
-  sed "s/package=\"local.tdc.storage.owner\"/package=\"local.tdc.storage.$name\"/" "$src/Manifest.xml" > "$out/AndroidManifest.xml"
+for name in owner reader video; do
+  if [[ "$name" == video ]]; then
+    cp "$src/VideoManifest.xml" "$out/AndroidManifest.xml"
+  else
+    sed "s/package=\"local.tdc.storage.owner\"/package=\"local.tdc.storage.$name\"/" "$src/Manifest.xml" > "$out/AndroidManifest.xml"
+  fi
   aapt2 link -I "$sdk" --manifest "$out/AndroidManifest.xml" --min-sdk-version 36 \
     --target-sdk-version 36 -o "$out/$name.zip"
   (cd "$out" && zip -q "$name.zip" classes.dex assets/bay.mp4 assets/night.mp4)
@@ -36,7 +40,7 @@ python3 "$src/instrument.py" "$out/assets/index.android.bundle"
   trap 'if [[ -f ephemeral.jks ]]; then unlink ephemeral.jks; fi; unset STORE_PASS' EXIT
   keytool -genkeypair -alias probe -keyalg RSA -keysize 2048 -validity 2 -dname CN=Disposable \
     -keystore ephemeral.jks -storepass:env STORE_PASS -keypass:env STORE_PASS >/dev/null
-  for name in owner reader player; do
+  for name in owner reader video player; do
     zipalign -P 16 4 "$name.zip" "$name.aligned"
     apksigner sign --ks ephemeral.jks --ks-pass env:STORE_PASS --out "$name.apk" "$name.aligned"
   done

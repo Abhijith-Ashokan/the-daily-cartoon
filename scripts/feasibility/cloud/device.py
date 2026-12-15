@@ -9,7 +9,8 @@ from xml.etree import ElementTree
 import tv_device as tv
 from inputs import PACKAGES, digest, require
 from observations import (eject_verdict, focused_seek, picker_result, playback_verdict,
-                          player_events, seek_delta, helper_details, helper_result, permission_issue)
+                          player_events, seek_delta, helper_details, helper_result, permission_issue,
+                          CONTROLLERS, video_allow_focused, video_dialog, video_verdict)
 from report import STAGES
 from verify_playback import changes, video_pixels
 
@@ -94,11 +95,12 @@ def wait_card(expected=None, state="mounted"):
 
 def readback(report, work):
     # Only after verified emulator shutdown. Never infer deletion from a stale base.
-    def compare(field, name, expected):
+    def compare(field, name, expected, hashed=False):
         try:
             data = sp.check_output(["mcopy", "-i", work / "card.img", "::/" + name, "-"],
                                    timeout=15, stderr=sp.DEVNULL)
-            state = "exact" if data == expected else "mismatch"
+            actual = sha256(data).hexdigest() if hashed else data
+            state = "exact" if actual == expected else "mismatch"
         except sp.CalledProcessError:
             state = "missing_or_unreadable"
         except (OSError, sp.TimeoutExpired) as exc:
@@ -110,6 +112,12 @@ def readback(report, work):
     night = (work / "night.mp4").read_bytes()
     meta = ('{"id":"owned","sha256":"' + sha256(night).hexdigest() + '"}').encode()
     witnessed = compare("witness", "Download/Probe/Guest.json", meta)
+    expected = report.data["evidence"].get("record_digest_snapshot_write")
+    if expected and report.data["checks"]["snapshot_write"][0] == "PASS":
+        matched = compare("snapshot", "Download/Probe/Snapshot.json", expected, hashed=True)
+        if witnessed and report.data["checks"]["private_reset"][0] == "PASS":
+            report.check("snapshot_survived", "PASS" if matched else "FAIL",
+                         "digest_match" if matched else "missing_or_changed")
     for name, folder, video, metadata in (
         ("seed", "Movies/Incoming/Seed", (work / "bay.mp4").read_bytes(), b"{}"),
         ("owned", "Download/Probe/Owned", night, meta)
@@ -510,6 +518,70 @@ class Experiments:
             self.resume_safe()
             return None
 
+    def check_snapshot(self):
+        evidence = self.report.data["evidence"]
+        checks = self.report.data["checks"]
+        require(all(checks[k][0] == "PASS" for k in ("private_reset", "owned_reauthorized")),
+                "unverified snapshot recovery")
+        if checks["snapshot_write"][0] == "PASS":
+            expected = evidence.get("record_digest_snapshot_write")
+            ok = expected and expected == evidence.get("record_digest_restore_tree")
+            self.report.check("snapshot_rebuilt", "PASS" if ok else "FAIL",
+                              "same_record_bound_to_video" if ok else "missing_or_changed")
+
+    def request_video(self):
+        label = "video_consent"
+        self.report.note("last_action", label)
+        self.report.note("input_" + label, "none")
+        token = self.start("video_request", "owner")
+        pressed = False
+        for attempt in range(12):
+            time.sleep(0.5)
+            result = self.response(token)
+            if result:
+                self.report.note("result_" + label, result)
+                return result
+            controller = focus()
+            if pressed or controller not in CONTROLLERS:
+                continue
+            try:
+                root = hierarchy()
+            except (sp.SubprocessError, ElementTree.ParseError):
+                break
+            if not video_dialog(root, controller):
+                continue
+            result = self.response(token)
+            if result:
+                self.report.note("result_" + label, result)
+                return result
+            if video_allow_focused(root, controller):
+                key(controller, "DPAD_CENTER")
+                self.report.note("input_" + label, "DPAD_CENTER")
+                pressed = True
+            else:
+                key(controller, "DPAD_DOWN" if attempt % 3 != 2 else "DPAD_RIGHT")
+        self.stop("video")
+        self.stop("owner")
+        return "no_safe_selection"
+
+    def video(self, label):
+        result = (self.request_video() if label == "video_consent"
+                  else self.call("video_check", "owner", label))
+        status, reason = video_verdict(self.report.data["evidence"], label, result)
+        self.report.check(label, status, reason)
+        return status == "PASS"
+
+    def settle(self, taken):
+        # Android 16 AOSP defers disk persistence. This is a timing comparison,
+        # never proof of a flush. No new offer or take before the reboot.
+        delay = 20 - (time.monotonic() - taken)
+        if delay > 0:
+            time.sleep(delay)
+        self.independent("item_settled", lambda: self.observe("item_settled", "check_item", "persisted", "reader"))
+        elapsed = int((time.monotonic() - taken) * 1000)
+        self.report.note("take_to_check_ms", elapsed)
+        require(elapsed >= 20000, "incomplete grant observation interval")
+
     def grants(self, label, item, durable, tree):
         if item:
             check = "item_" + label
@@ -521,6 +593,9 @@ class Experiments:
                     time.sleep(5)
                     for name, action in (("reader", "check_item"), ("owner", "check_owner")):
                         self.independent("execution", lambda: self.call(action, name, name + "_reboot_late"))
+        if self.report.data["checks"]["video_consent"][0] == "PASS":
+            video = "video_" + label
+            self.independent(video, lambda: self.video(video))
         if durable:
             check = "external_" + label
             self.independent(check, lambda: self.observe(check, "check_external", "persisted"))
@@ -591,13 +666,22 @@ class Experiments:
         item = False
         if created:
             require(self.observe("ungranted_control", "control", "denied"), "ungranted read")
+            self.independent("snapshot_write", lambda: self.observe("snapshot_write", "snapshot", "recorded"))
+            if self.independent("video_baseline", lambda: self.video("video_baseline")):
+                self.independent("video_consent", lambda: self.video("video_consent"))
+            self.stop("video")
             item = self.independent("item_offer", lambda: self.observe("item_offer", "offer", "persisted"))
+        taken = time.monotonic()
         self.stop("owner")
         self.stop("reader")
 
         self.grants("restart", item, durable, tree)
+        if item:
+            self.settle(taken)
         self.managed()
         boot_id = shell("cat", "/proc/sys/kernel/random/boot_id")
+        if item:
+            self.report.note("take_to_reboot_ms", int((time.monotonic() - taken) * 1000))
         adb("reboot", timeout=20)
         time.sleep(8)
         self.ready()
@@ -647,6 +731,7 @@ class Experiments:
             stale = self.independent("old_refs", lambda: self.call("return_refs", "reader"))
             if stale:
                 self.report.check("old_refs", "PASS" if stale == "denied" else "FAIL", stale)
-            self.selection("restore_tree", "owned_reauthorized", {"restored"})
+            if self.selection("restore_tree", "owned_reauthorized", {"restored"}) == "restored":
+                self.check_snapshot()
             require(self.call("marker") == "marked", "missing post-install witness")
         tv.verify_offline(SERIAL)

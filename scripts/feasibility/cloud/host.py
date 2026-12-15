@@ -11,6 +11,7 @@ import sys
 import time
 
 sys.path.insert(0, "scripts")
+import descendants
 import tv_device as tv
 from inputs import identities, require
 from report import Report
@@ -65,6 +66,9 @@ def clean(report=None, prefix="preflight", keys=False):
             require(pid.isdigit(), "invalid pid")
             for kind in counts_by_kind:
                 if command.startswith(kind):
+                    if report and counts_by_kind[kind] == 0:
+                        report.note(prefix + "_pid_" + kind, int(pid))
+                        report.note(prefix + "_state_" + kind, state[0])
                     counts_by_kind[kind] += 1
                     zombies += int(state.startswith("Z"))
         for kind, count in counts_by_kind.items():
@@ -162,8 +166,20 @@ def teardown(procs, report=None):
             report.note("shutdown_" + name + "_exit", proc.poll())
     if report:
         for field, value in guest.items():
-            report.note("guest_" + field, value)
-    require(clean(report, "shutdown") and stopped, "guest cleanup failed")
+            report.note("guest_log_" + field, value)
+    if report and report.data["evidence"].get("subreaper"):
+        # No wildcard kills. Preserve the initial snapshot and require both
+        # complete descendant exit and the existing global leak checks.
+        clean(report, "before_drain")
+        if stopped and all(proc.poll() is not None for proc in procs):
+            try:
+                stopped = descendants.drain(report)
+            except (OSError, ValueError, IndexError) as exc:
+                report.note("descendants_error", type(exc).__name__)
+                stopped = False
+        else:
+            stopped = False
+    require(clean(report, "shutdown", keys=True) and stopped, "guest cleanup failed")
     for marker in ("emulator", "adb"):
         (tv.STATE / marker).unlink(missing_ok=True)
 
@@ -245,6 +261,8 @@ def run(report):
 
     signal.signal(signal.SIGALRM, expired)
     signal.signal(signal.SIGTERM, expired)
+    descendants.adopt()
+    report.note("subreaper", True)
     with guest_session(report, procs, work, identity, remaining):
         procs.append(tv.start("adb", ["adb", "-L", "tcp:localhost:5037", "nodaemon", "server"]))
         for _ in range(20):

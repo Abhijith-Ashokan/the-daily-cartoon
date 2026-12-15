@@ -2,6 +2,7 @@
   <uses-feature android:name="android.software.leanback" android:required="true"/>
   <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>
   <queries>
+    <package android:name="local.tdc.storage.video"/>
     <package android:name="local.household.tvprobe"/>
     <package android:name="local.tdc.storage.reader"/>
     <package android:name="local.tdc.storage.owner"/>

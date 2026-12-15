@@ -9,6 +9,18 @@ public final class TransactionTest {
         File root = new File(args[0], "library");
         byte[] original = Files.readAllBytes(new File(args[0], "night.mp4").toPath());
         byte[] incoming = Files.readAllBytes(new File(args[0], "bay.mp4").toPath());
+        UUID id = UUID.randomUUID();
+        byte[] record = Snapshot.encode(id, original);
+        Transaction.require(Snapshot.recover(record, original).equals(id));
+        for (byte[] invalid : new byte[][]{Snapshot.encode(id, incoming),
+                Arrays.copyOf(record, record.length - 1),
+                new String(record, "UTF-8").replace("version\":1", "version\":2").getBytes("UTF-8")}) {
+            try {
+                Snapshot.recover(invalid, original);
+                throw new AssertionError("accepted wrong metadata");
+            } catch (IOException expected) { /* closed */ }
+        }
+        System.out.println("PASS synthetic ID reconstruction and rejection of stale, torn and unknown snapshots");
         new Transaction(root, original, incoming).initialize();
         for (String stage : Transaction.STAGES) {
             List<String> phases = new ArrayList<>();
